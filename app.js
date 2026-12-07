@@ -665,7 +665,7 @@ const SEARCH_ICONS = {
   personAdd: "M15,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM6,10V7H4v3H1v2h3v3h2v-3h3v-2H6zM15,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z",
 };
 const SEARCH_FILTERS = [["unread", "Unread", "chat"], ["drafts", "Drafts", "edit"], ["known", "Known", "person"], ["unknown", "Unknown", "personAdd"], ["groups", "Groups", "group"],
-  ["muted", "Muted", "bellOff"], ["voice", "Voice messages", "micWave"], ["images", "Images", "photo"], ["videos", "Videos", "video"], ["links", "Links", "link"]];
+  ["muted", "Muted", "bellOff"], ["voice", "Voice messages", "micWave"], ["images", "Images", "photo"], ["videos", "Videos", "video"]];
 const SEARCH_MSG_FILTERS = new Set(["voice", "images", "videos", "links"]);
 let searchFilterKey = null, chatKindFilter = null;
 function searchFilterList() { return SEARCH_FILTERS.filter(([k]) => k !== "groups" || (groupsInMessages() && !groupsHidden() && !groupsView)).filter(([k]) => !groupsView || (k !== "known" && k !== "unknown")); }
