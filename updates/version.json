@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "06bb98956afb212c3a515f1cf9cfe3091622d752",
-    "publishedAt": "2026-12-07T17:34:21Z",
-    "build": 725,
-    "notes": "New: small floating boxes at the top of your chats - Unread, Drafts and Muted, each with how many. Tap one to see only those chats; tap it again to see them all. Turn them off in Settings > Messages > Quick boxes.\nSince the last update: voice messages have a sound wave you can drag and a speed button (1x up to 5x, then 0.5x) that stays the same in every chat.",
-    "apkSha256": "bab9b98bc4d56b77ddd639702af37f696e897e6d5797f3a5b58966439edefbfd"
+    "sha": "f39de59f9352bac4fe6269e3d2c7f1b396a5a0c3",
+    "publishedAt": "2026-12-07T17:50:01Z",
+    "build": 726,
+    "notes": "Quick boxes: all the same size. Hold one down and drag it anywhere on the screen; each box stays where you leave it. The chats a box sits on move in a little so it doesn't cover them. While a box is on, Back takes you to all your chats instead of out of the app.",
+    "apkSha256": "a499858ed47f2cded584092a352bb6cc03c9a2fd3916e4a80c26175ae4f8a75a"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
