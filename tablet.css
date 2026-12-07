@@ -566,3 +566,9 @@ body.theme-dark #phone-draft .pd-use { background: #ADC6FF; color: #0A305F; }
 #phone-draft .pd-more { border: 0; background: none; color: #0B57D0; font-size: 14px; font-weight: 600; padding: 2px 0 4px; cursor: pointer; }
 #phone-draft .pd-more[hidden] { display: none; }
 body.theme-dark #phone-draft .pd-more { color: #ADC6FF; }
+/* quick boxes: float at the top right over the first chats and stay there while the list scrolls */
+body.gm .tl-quick { position: sticky; top: 10px; height: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; padding-right: 16px; overflow: visible; pointer-events: none; }
+body.gm .tl-quick-box { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: var(--gm-sel, #dae2ff); color: var(--gm-ink, #1b2b4b); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,.28); }
+body.gm .tl-quick-box svg { width: 18px; height: 18px; fill: currentColor; }
+body.gm .tl-quick-box.on { background: #1b2b4b; color: #fff; }
+@media (prefers-color-scheme: dark) { body.gm .tl-quick-box.on { background: #d6e3ff; color: #1b2b4b; } }

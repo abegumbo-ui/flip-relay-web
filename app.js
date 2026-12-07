@@ -4246,12 +4246,32 @@ function setConversationTitle() {
   if (h.dataset.greetBusy) h.dataset.greetNormal = want; // the greeting is playing: it will put this one back
   else h.textContent = want;
 }
+// ---------- quick boxes: Unread, Drafts, Muted float at the top right of the chats; tap one to see only those, tap again for all.
+// Settings > Messages > Quick boxes turns them off (kept on this browser), like the tablet.
+const QUICK_BOXES = [["unread", "Unread", "chat"], ["drafts", "Drafts", "edit"], ["muted", "Muted", "bellOff"]];
+let quickFilter = null;
+function quickBoxesOn() { try { return localStorage.getItem("flip_relay_quick_boxes") !== "0"; } catch (e) { return true; } }
+function setQuickBoxesOn(v) { try { localStorage.setItem("flip_relay_quick_boxes", v ? "1" : "0"); } catch (e) { /* storage blocked */ } if (!v) quickFilter = null; }
+function quickMatch(kind, c) {
+  if (kind === "unread") return !!c.unread;
+  if (kind === "drafts") return !!draftGet(c.number) || !!phoneDrafts[draftKey(c.number)];
+  return mutedSet.has(c.number);
+}
+function quickBoxesHtml(all) {
+  if (!quickBoxesOn()) return "";
+  return `<div class="tl-quick">${QUICK_BOXES.map(([k, label, icon]) => {
+    const n = all.filter((c) => quickMatch(k, c)).length;
+    return `<button type="button" class="tl-quick-box${quickFilter === k ? " on" : ""}" data-k="${k}">${svgIcon(icon)}<span>${label}${n ? "&nbsp;&nbsp;" + (n > 999 ? "999+" : n) : ""}</span></button>`;
+  }).join("")}</div>`;
+}
 function renderConversationList() {
   setConversationTitle();
   const list = el("conversation-list");
-  const convos = filteredConversations();
-  list.innerHTML = "";
-  el("empty-state").classList.toggle("hidden", convos.length > 0);
+  let convos = filteredConversations();
+  list.innerHTML = quickBoxesHtml(convos);
+  list.querySelectorAll(".tl-quick-box").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); quickFilter = quickFilter === b.dataset.k ? null : b.dataset.k; renderConversationList(); list.scrollTop = 0; }; });
+  if (quickFilter && quickBoxesOn() && !conversationSearchQuery.trim()) convos = convos.filter((c) => quickMatch(quickFilter, c));
+  el("empty-state").classList.toggle("hidden", convos.length > 0 || !!quickFilter);
   updateConversationSelectionToolbar();
   updateGroupsButton();
   if (window.flipDesktop) { try { window.flipDesktop.setUnread(conversationsByNumber().filter((c) => c.unread && !archived.has(c.number)).length); } catch (e) { /* not fatal */ } }
@@ -5258,6 +5278,7 @@ function tlRowsFor(key) {
       } }),
       tlRow({ icon: "block", title: "Blocked numbers", sub: "Block a number, see who is blocked, unblock (same list as the flip phone)", onclick: showBlockedList }),
       tlRow({ icon: "bellOff", title: "Muted conversations", sub: "See every muted conversation and unmute (same as the flip phone)", onclick: showMutedList }),
+      sw("Quick boxes", "Unread, Drafts and Muted float at the top of your chats; tap one to see only those", "chat", quickBoxesOn, (v) => { setQuickBoxesOn(v); renderConversationList(); }),
     ];
     case "features": {
       const busy = tlRow({ icon: "snooze", title: "I'm busy", sub: "Checking...", onclick: toggleBusyFromWeb });
