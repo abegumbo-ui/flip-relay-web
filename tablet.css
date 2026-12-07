@@ -573,3 +573,10 @@ body.gm .tl-quick-box svg { width: 18px; height: 18px; fill: currentColor; }
 body.gm .tl-quick-box.on { background: #1b2b4b; color: #fff; }
 @media (prefers-color-scheme: dark) { body.gm .tl-quick-box.on { background: #d6e3ff; color: #1b2b4b; } }
 body.gm .tl-quick-box.dragging { transform: scale(1.08); box-shadow: 0 8px 16px rgba(0,0,0,.3); cursor: grabbing; }
+/* quick boxes now sit at the end of the first three chats, after a divider line */
+body.gm .tl-quick-cell { display: flex; align-items: center; flex: none; margin-left: 8px; }
+body.gm .tl-quick-line { width: 1px; height: 48px; background: #c4c6d0; margin-right: 12px; }
+body.gm .tl-quick-stack { display: flex; flex-direction: column; gap: 8px; }
+body.gm .tl-quick-cell .tl-quick-box { position: static; width: 116px; transform: none; }
+body.gm .conversation-item:has(.tl-quick-cell) { padding-right: 12px; }
+@media (prefers-color-scheme: dark) { body.gm .tl-quick-line { background: #44474f; } }

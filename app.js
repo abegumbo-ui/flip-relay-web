@@ -4337,9 +4337,9 @@ function renderConversationList() {
   setConversationTitle();
   const list = el("conversation-list");
   let convos = filteredConversations();
-  list.innerHTML = quickBoxesHtml(convos);
-  quickPlace(list);
-  quickWire(list);
+  list.innerHTML = "";
+  const quickAll = convos; // the counts in the boxes are of every chat, before a box narrows the list
+  let quickIdx = 0;
   if (quickFilter && quickBoxesOn() && !conversationSearchQuery.trim()) convos = convos.filter((c) => quickMatch(quickFilter, c));
   el("empty-state").classList.toggle("hidden", convos.length > 0 || !!quickFilter);
   updateConversationSelectionToolbar();
@@ -4381,9 +4381,30 @@ function renderConversationList() {
       else openChat(number);
     });
     attachLongPress(item, () => showConversationLongPressMenu(number));
+    quickRowCell(item, quickIdx++, convos.length, quickAll);
     list.appendChild(item);
   }
-  if (list.querySelector(".tl-quick-box")) quickPush(list);
+}
+// quick boxes: one at the end of each of the first three chats, after a divider line (the last chat shown takes any left over)
+function quickRowCell(item, idx, total, all) {
+  if (!quickBoxesOn() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= QUICK_BOXES.length) return;
+  const kinds = QUICK_BOXES.slice(idx, idx === total - 1 ? QUICK_BOXES.length : idx + 1);
+  const cell = document.createElement("div");
+  cell.className = "tl-quick-cell";
+  cell.innerHTML = '<span class="tl-quick-line"></span><span class="tl-quick-stack">' + kinds.map(([k, label, icon]) => {
+    const n = all.filter((c) => quickMatch(k, c)).length;
+    return `<button type="button" class="tl-quick-box${quickFilter === k ? " on" : ""}" data-k="${k}" data-n="${n}">${svgIcon(icon)}<span>${label}${n ? "&nbsp;&nbsp;" + (n > 999 ? "999+" : n) : ""}</span></button>`;
+  }).join("") + "</span>";
+  cell.querySelectorAll(".tl-quick-box").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const k = b.dataset.k;
+      if (quickFilter !== k && b.dataset.n === "0") { tlToast("No " + k + " chats right now"); return; }
+      setQuickFilter(quickFilter === k ? null : k);
+    });
+    for (const ev of ["pointerdown", "mousedown", "touchstart"]) b.addEventListener(ev, (e) => e.stopPropagation()); // not a hold on the chat
+  });
+  item.appendChild(cell);
 }
 
 // ---------- lock a chat: a locked chat asks for the app code before it opens (this browser only) ----------
