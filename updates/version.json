@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "afd9ee021cfce781f840be586c9ca399a4cadee5",
-    "publishedAt": "2026-12-03T20:06:25Z",
-    "build": 723,
-    "notes": "Hold a conversation and choose Mark as unread: its newest message goes back to unread here, and on the flip too.",
-    "apkSha256": "25f871e34ab75209d853ad615b8f9fd62ffefe0322e69f4a5c96fdfb7d2581fe"
+    "sha": "fa7967a2454404d6c8bfbbe827b656361b3b8548",
+    "publishedAt": "2026-12-07T17:26:00Z",
+    "build": 724,
+    "notes": "Voice messages look and work like WhatsApp: a play/pause button, the sound wave with a dot you can drag, and a speed button. Tap the speed button to go 1x, 1.5x, 2x ... up to 5x, then 0.5x, then back to 1x. The speed you pick stays for every voice message in every chat.",
+    "apkSha256": "8bb6d6b33ac47c7132b9d0ecc8ed15f5f57821c32c91c5ac46a2672d43bad4ed"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
