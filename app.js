@@ -419,7 +419,7 @@ function init() {
   el("gm-fab").addEventListener("click", () => el("new-message-btn").click());
   applyLayout();
   el("calls-btn").addEventListener("click", onCallsClick);
-  el("groups-btn").addEventListener("click", () => { groupsView = !groupsView; renderConversationList(); });
+  el("groups-btn").addEventListener("click", () => { leaveQuickBox(); groupsView = !groupsView; renderConversationList(); });
   el("calls-back-btn").addEventListener("click", () => goTab(groupsView ? "groups" : "chats"));
   el("calls-refresh-btn").addEventListener("click", onCallsRefreshClick);
   el("deleted-select-multiple-btn").addEventListener("click", () => enterDeletedGroupsSelectionMode(null));
@@ -4214,6 +4214,7 @@ function goTab(key) {
   if (key === "voicemail") { openVoicemailPanel(); return; } // opens over the list; Back returns to the tab you were on
   if (key === "contacts") { openContactsPanel(); return; }
   const before = currentTabKey();
+  if (before !== key) leaveQuickBox(); // another screen: Chats is plain Chats again when you come back
   if (before && before !== key && currentChatNumber != null) { // another tab: the chat that was open on the right goes away
     currentChatNumber = null;
     closeChatSearch();
@@ -4341,7 +4342,7 @@ function renderConversationList() {
   list.innerHTML = "";
   const quickAll = convos; // the counts in the boxes are of every chat, before a box narrows the list
   let quickIdx = 0;
-  if (quickFilter && quickBoxesOn() && !conversationSearchQuery.trim()) convos = convos.filter((c) => quickMatch(quickFilter, c));
+  if (quickFilter && quickBoxesOn()) convos = convos.filter((c) => quickMatch(quickFilter, c)); // searching inside a box: only its chats
   el("empty-state").classList.toggle("hidden", convos.length > 0 || !!quickFilter);
   updateConversationSelectionToolbar();
   updateGroupsButton();
@@ -4391,6 +4392,11 @@ function renderConversationList() {
 // any left over). Hold one: move them to the other side, float them (drag anywhere) or put them back, or turn them off.
 function quickPref(k, d) { try { const v = localStorage.getItem("flip_relay_quick_" + k); return v === null ? d : v; } catch (e) { return d; } }
 function setQuickPref(k, v) { try { localStorage.setItem("flip_relay_quick_" + k, v); } catch (e) { /* storage blocked */ } }
+function leaveQuickBox() {
+  if (!quickFilter) return;
+  quickFilter = null;
+  if (quickInHistory) { quickInHistory = false; try { history.back(); } catch (e) { /* no history */ } }
+}
 function quickShown(k) { return quickPref("show_" + k, "1") !== "0"; }
 function quickShownBoxes() { return QUICK_BOXES.filter(([k]) => quickShown(k)); }
 function quickRight() { return quickPref("side", "left") === "right"; }
