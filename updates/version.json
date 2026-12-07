@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "f39de59f9352bac4fe6269e3d2c7f1b396a5a0c3",
-    "publishedAt": "2026-12-07T17:50:01Z",
-    "build": 726,
-    "notes": "Quick boxes: all the same size. Hold one down and drag it anywhere on the screen; each box stays where you leave it. The chats a box sits on move in a little so it doesn't cover them. While a box is on, Back takes you to all your chats instead of out of the app.",
-    "apkSha256": "a499858ed47f2cded584092a352bb6cc03c9a2fd3916e4a80c26175ae4f8a75a"
+    "sha": "ea6aa41d6c3e61d02102b0674becbb801112885d",
+    "publishedAt": "2026-12-07T18:01:49Z",
+    "build": 727,
+    "notes": "Quick boxes now sit at the end of your first three chats, each after a thin line: Unread on the first, Drafts on the second, Muted on the third. Tap one to see only those chats; tap it again (or Back) for all of them.",
+    "apkSha256": "c0ac3063df1addbe19a9f4ca736d575d6763e871ea50c665c21f4eda4bd474c3"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
