@@ -4384,27 +4384,117 @@ function renderConversationList() {
     quickRowCell(item, quickIdx++, convos.length, quickAll);
     list.appendChild(item);
   }
+  quickFloatRender(list, quickAll);
 }
-// quick boxes: one at the end of each of the first three chats, after a divider line (the last chat shown takes any left over)
+// quick boxes: one at the start (or, moved, the end) of each of the first three chats, behind a divider line (the last chat shown takes
+// any left over). Hold one: move them to the other side, float them (drag anywhere) or put them back, or turn them off.
+function quickPref(k, d) { try { const v = localStorage.getItem("flip_relay_quick_" + k); return v === null ? d : v; } catch (e) { return d; } }
+function setQuickPref(k, v) { try { localStorage.setItem("flip_relay_quick_" + k, v); } catch (e) { /* storage blocked */ } }
+function quickRight() { return quickPref("side", "left") === "right"; }
+function quickFloating() { return quickPref("float", "0") === "1"; }
+function quickFloatPos() { try { return JSON.parse(quickPref("fpos", "null")) || { x: quickRight() ? 1 : 0, y: 0.05 }; } catch (e) { return { x: 0, y: 0.05 }; } }
+function quickBoxBtn(k, label, icon, all) {
+  const n = all.filter((c) => quickMatch(k, c)).length;
+  return `<button type="button" class="tl-quick-box sq${quickFilter === k ? " on" : ""}" data-k="${k}" data-n="${n}" title="${label}" aria-label="${label}${n ? ", " + n : ""}">${svgIcon(icon)}${n ? `<span class="tl-quick-n">${n > 999 ? "999+" : n}</span>` : ""}</button>`;
+}
+function quickTap(b) {
+  const k = b.dataset.k;
+  if (quickFilter !== k && b.dataset.n === "0") { tlToast("No " + k + " chats right now"); return; }
+  setQuickFilter(quickFilter === k ? null : k);
+}
+// tap = only those chats; hold without moving = the menu; floating: drag = move all three (kept on this browser)
+function quickWireBox(b, floatEl) {
+  let hold = null, down = false, held = false, drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); quickMenu(); };
+  b.onclick = (e) => { e.stopPropagation(); if (e.detail === 0) quickTap(b); }; // pointer taps are handled on pointerup; this is the keyboard
+  for (const ev of ["mousedown", "touchstart"]) b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); // not a hold on the chat
+  b.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (floatEl) { try { b.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } ox = floatEl.offsetLeft; oy = floatEl.offsetTop; }
+    down = true; held = false; drag = false; sx = e.clientX; sy = e.clientY;
+    clearTimeout(hold);
+    hold = setTimeout(() => { if (!down || drag) return; held = true; if (navigator.vibrate) navigator.vibrate(20); quickMenu(); }, LONG_PRESS_MS);
+  };
+  b.onpointermove = (e) => {
+    if (!down) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!drag && !held && Math.hypot(dx, dy) > 8) {
+      clearTimeout(hold);
+      if (floatEl) { drag = true; floatEl.classList.add("dragging"); } else { down = false; return; }
+    }
+    if (!drag) return;
+    e.preventDefault();
+    const r = quickFloatBounds(floatEl);
+    floatEl.style.left = Math.max(r.x0, Math.min(r.x1, ox + dx)) + "px";
+    floatEl.style.top = Math.max(r.y0, Math.min(r.y1, oy + dy)) + "px";
+  };
+  b.onpointerup = b.onpointercancel = (e) => {
+    if (!down) return;
+    down = false;
+    clearTimeout(hold);
+    if (drag) {
+      floatEl.classList.remove("dragging");
+      const r = quickFloatBounds(floatEl);
+      const fx = (floatEl.offsetLeft - r.x0) / Math.max(1, r.x1 - r.x0), fy = (floatEl.offsetTop - r.y0) / Math.max(1, r.y1 - r.y0);
+      setQuickPref("fpos", JSON.stringify({ x: fx, y: fy }));
+      setQuickPref("side", fx > 0.5 ? "right" : "left");
+    } else if (!held && e.type === "pointerup") quickTap(b);
+  };
+}
+async function quickMenu() {
+  const fl = quickFloating(), right = quickRight();
+  const choice = await showActionSheet("Quick boxes", [
+    { label: right ? "⬅️ Move to the left side" : "➡️ Move to the right side", value: "side" },
+    { label: fl ? "📌 Don't float (put back in the chats)" : "🎈 Float (drag them anywhere)", value: "float" },
+    { label: "✖️ Turn off quick boxes", value: "off" },
+  ]);
+  if (choice === "side") {
+    setQuickPref("side", right ? "left" : "right");
+    if (fl) setQuickPref("fpos", JSON.stringify({ x: right ? 0 : 1, y: quickFloatPos().y }));
+  } else if (choice === "float") {
+    setQuickPref("float", fl ? "0" : "1");
+    if (!fl) setQuickPref("fpos", JSON.stringify({ x: right ? 1 : 0, y: 0.05 }));
+  } else if (choice === "off") {
+    setQuickBoxesOn(false);
+    tlToast("Turn them back on in Settings > Quick boxes");
+  } else return;
+  renderConversationList();
+}
 function quickRowCell(item, idx, total, all) {
-  if (!quickBoxesOn() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= QUICK_BOXES.length) return;
+  if (!quickBoxesOn() || quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= QUICK_BOXES.length) return;
   const kinds = QUICK_BOXES.slice(idx, idx === total - 1 ? QUICK_BOXES.length : idx + 1);
+  const left = !quickRight();
   const cell = document.createElement("div");
-  cell.className = "tl-quick-cell";
-  cell.innerHTML = '<span class="tl-quick-line"></span><span class="tl-quick-stack">' + kinds.map(([k, label, icon]) => {
-    const n = all.filter((c) => quickMatch(k, c)).length;
-    return `<button type="button" class="tl-quick-box sq${quickFilter === k ? " on" : ""}" data-k="${k}" data-n="${n}" title="${label}" aria-label="${label}${n ? ", " + n : ""}">${svgIcon(icon)}${n ? `<span class="tl-quick-n">${n > 999 ? "999+" : n}</span>` : ""}</button>`;
-  }).join("") + "</span>";
-  cell.querySelectorAll(".tl-quick-box").forEach((b) => {
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const k = b.dataset.k;
-      if (quickFilter !== k && b.dataset.n === "0") { tlToast("No " + k + " chats right now"); return; }
-      setQuickFilter(quickFilter === k ? null : k);
-    });
-    for (const ev of ["pointerdown", "mousedown", "touchstart"]) b.addEventListener(ev, (e) => e.stopPropagation()); // not a hold on the chat
-  });
-  item.appendChild(cell);
+  cell.className = "tl-quick-cell" + (left ? " left" : "");
+  const stack = '<span class="tl-quick-stack">' + kinds.map(([k, label, icon]) => quickBoxBtn(k, label, icon, all)).join("") + "</span>";
+  cell.innerHTML = left ? stack + '<span class="tl-quick-line"></span>' : '<span class="tl-quick-line"></span>' + stack;
+  cell.querySelectorAll(".tl-quick-box").forEach((b) => quickWireBox(b, null));
+  if (left) item.insertBefore(cell, item.firstChild); else item.appendChild(cell);
+}
+// floating: the three boxes together over the list, where they were left
+function quickFloatBounds(f) {
+  const list = el("conversation-list");
+  const x0 = list.offsetLeft + 6, y0 = list.offsetTop + 6;
+  return { x0, y0, x1: Math.max(x0, list.offsetLeft + list.clientWidth - f.offsetWidth - 6), y1: Math.max(y0, list.offsetTop + list.clientHeight - f.offsetHeight - 6) };
+}
+function quickFloatPlace(f) {
+  const r = quickFloatBounds(f), pos = quickFloatPos();
+  f.style.left = (r.x0 + Math.max(0, Math.min(1, pos.x)) * (r.x1 - r.x0)) + "px";
+  f.style.top = (r.y0 + Math.max(0, Math.min(1, pos.y)) * (r.y1 - r.y0)) + "px";
+}
+function quickFloatRender(list, all) {
+  const host = list.parentElement;
+  if (!host) return;
+  host.querySelectorAll(":scope > .tl-quick-float").forEach((n) => n.remove());
+  if (!quickBoxesOn() || !quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode) return;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  const f = document.createElement("div");
+  f.className = "tl-quick-float";
+  f.innerHTML = QUICK_BOXES.map(([k, label, icon]) => quickBoxBtn(k, label, icon, all)).join("");
+  host.appendChild(f);
+  quickFloatPlace(f);
+  f.querySelectorAll(".tl-quick-box").forEach((b) => quickWireBox(b, f));
 }
 
 // ---------- lock a chat: a locked chat asks for the app code before it opens (this browser only) ----------
@@ -5370,7 +5460,7 @@ function tlRowsFor(key) {
       } }),
       tlRow({ icon: "block", title: "Blocked numbers", sub: "Block a number, see who is blocked, unblock (same list as the flip phone)", onclick: showBlockedList }),
       tlRow({ icon: "bellOff", title: "Muted conversations", sub: "See every muted conversation and unmute (same as the flip phone)", onclick: showMutedList }),
-      sw("Quick boxes", "Unread, Drafts and Muted float at the top of your chats; tap one to see only those", "chat", quickBoxesOn, (v) => { setQuickBoxesOn(v); renderConversationList(); }),
+      sw("Quick boxes", "Unread, Drafts and Muted next to your first three chats; tap one to see only those, hold one for options", "chat", quickBoxesOn, (v) => { setQuickBoxesOn(v); renderConversationList(); }),
     ];
     case "features": {
       const busy = tlRow({ icon: "snooze", title: "I'm busy", sub: "Checking...", onclick: toggleBusyFromWeb });
@@ -6646,4 +6736,4 @@ function renderCallsList() {
 configGate().then(lockGate).then(() => { init(); applyTheme(); addLockSettingsButton(); addThemeSettingsButton(); });
 // the boxes keep their place in proportion when the window changes size
 let tlQuickResize = null;
-window.addEventListener("resize", () => { clearTimeout(tlQuickResize); tlQuickResize = setTimeout(() => { const l = el("conversation-list"); if (l && l.querySelector(".tl-quick-box")) { quickPlace(l); quickPush(l); } }, 150); });
+window.addEventListener("resize", () => { clearTimeout(tlQuickResize); tlQuickResize = setTimeout(() => { const f = document.querySelector(".tl-quick-float"); if (f) quickFloatPlace(f); }, 150); });

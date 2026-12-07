@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "e306a83b3be4a4ee341fd6a7ba455c0937cbbf07",
-    "publishedAt": "2026-12-07T18:11:10Z",
-    "build": 729,
-    "notes": "Quick boxes are now small squares with just the icon (like the new-chat button) and a little number in the corner, at the end of your first three chats: Unread, Drafts, Muted.\nNew widget: Quick boxes. Hold an empty spot on the home screen > Widgets > Message+ > Quick boxes. Tap a square to open only those chats.",
-    "apkSha256": "86f782b8f118bbbeb039e02fdc4ec713e8702d8541f6575c434616a5c3db4e03"
+    "sha": "f32ed9e35c95e0462cf32dcf9bebea1f2a3b9e85",
+    "publishedAt": "2026-12-07T18:27:52Z",
+    "build": 730,
+    "notes": "Quick boxes now sit on the left of your first three chats.\nHold a box for options: move them to the other side, float them (then drag them anywhere on the list), put them back in the chats, or turn them off.",
+    "apkSha256": "9f26e11ef7bd5339c896d3932698b4e26dfa986579ea257f712a4e4aabe40fd9"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
