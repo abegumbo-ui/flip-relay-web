@@ -4426,7 +4426,7 @@ function renderChat(number) {
     // picture renders inline -- a contact card has no in-page "player"
     // equivalent, so that one stays a plain link to open/import it.
     const isVoice = !m.imageUrl && m.attachmentUrl && (m.attachmentKind === "audio" || m.attachmentType === "audio");
-    const attachmentHtml = isVoice ? tlVoiceHtml() : (!m.imageUrl && m.attachmentUrl && m.attachmentKind)
+    const attachmentHtml = isVoice ? tlVoiceHtml(isOut) : (!m.imageUrl && m.attachmentUrl && m.attachmentKind)
         ? (m.attachmentKind === "video"
             ? `<video class="bubble-video" src="${escapeHtml(m.attachmentUrl)}" controls preload="metadata"></video>`
             : `<a class="bubble-attachment" href="${escapeHtml(m.attachmentUrl)}" target="_blank" rel="noopener">👤 ${escapeHtml(m.attachmentName || "Open contact")}</a>`)
@@ -6206,30 +6206,50 @@ function loadAmrLib() {
   return amrLibPromise;
 }
 function isAmrUrl(u) { return amrBlobUrls.has(u) || /\.amr(\?|#|$)/i.test(String(u || "")); }
+// AMR recordings (the flip's): decoded once to a WAV, then played by the browser's own player, so the speed can change
+// (up to 5x) while the voice keeps its pitch. The decoded sound also gives the real wave for the bubble.
+function wavFromPcm(pcm, rate) {
+  const n = pcm.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return new Blob([buf], { type: "audio/wav" });
+}
+function waveOfPcm(pcm, bars) {
+  const out = new Array(bars).fill(0), per = Math.max(1, Math.floor(pcm.length / bars));
+  let max = 0;
+  for (let b = 0; b < bars; b++) { let sum = 0; for (let i = b * per; i < Math.min(pcm.length, (b + 1) * per); i++) sum += pcm[i] * pcm[i]; out[b] = Math.sqrt(sum / per); max = Math.max(max, out[b]); }
+  return max > 0 ? out.map((x) => Math.max(0.08, x / max)) : null;
+}
 class AmrAudio extends EventTarget {
-  constructor(url) { super(); this.url = url; this.rec = null; this.paused = true; this.playbackRate = 1; this._init = null; this._timer = null; }
-  get duration() { try { return this.rec ? this.rec.getDuration() : NaN; } catch (e) { return NaN; } }
-  get currentTime() { try { return this.rec ? this.rec.getCurrentPosition() : 0; } catch (e) { return 0; } }
-  set currentTime(t) { try { if (this.rec) this.rec.setPosition(t); } catch (e) { /* not ready yet */ } }
-  _tick(on) { clearInterval(this._timer); if (on) this._timer = setInterval(() => { if (this.ontimeupdate) this.ontimeupdate(); }, 200); }
+  constructor(url) { super(); this.url = url; this.el = null; this._init = null; this._rate = 1; this.wave = null; }
+  get paused() { return this.el ? this.el.paused : true; }
+  get duration() { return this.el ? this.el.duration : NaN; }
+  get currentTime() { return this.el ? this.el.currentTime : 0; }
+  set currentTime(t) { if (this.el) this.el.currentTime = t; }
+  get playbackRate() { return this._rate; }
+  set playbackRate(r) { this._rate = r; if (this.el) this.el.playbackRate = r; }
   _load() {
     if (this._init) return this._init;
     this._init = loadAmrLib().then(async () => {
-      const r = new window.BenzAMRRecorder();
-      const started = () => { this.paused = false; this._tick(true); if (this.onplay) this.onplay(); };
-      r.onPlay(started);
-      r.onResume(started);
-      r.onPause(() => { this.paused = true; this._tick(false); if (this.onpause) this.onpause(); });
-      r.onStop(() => { this.paused = true; this._tick(false); });
-      r.onEnded(() => { this.paused = true; this._tick(false); if (this.onended) this.onended(); });
-      await r.initWithUrl(this.url);
-      this.rec = r;
+      const bytes = new Uint8Array(await (await fetch(this.url)).arrayBuffer());
+      const pcm = await new window.BenzAMRRecorder().decodeAMRAsync(bytes);
+      if (!pcm || !pcm.length) throw new Error("not a recording this page can read");
+      this.wave = waveOfPcm(pcm, 48);
+      const el = new Audio(URL.createObjectURL(wavFromPcm(pcm, 8000)));
+      el.preservesPitch = true;
+      for (const ev of ["timeupdate", "ended", "play", "pause"]) el.addEventListener(ev, () => { const h = this["on" + ev]; if (h) h(); });
+      await new Promise((res, rej) => { el.onloadedmetadata = res; el.onerror = () => rej(new Error("could not play")); el.load(); });
+      el.playbackRate = this._rate;
+      this.el = el;
       if (this.onloadedmetadata) this.onloadedmetadata();
     }).catch((e) => { this._init = null; if (this.onerror) this.onerror(e); throw e; });
     return this._init;
   }
-  play() { return this._load().then(() => { if (this.rec.isPaused()) this.rec.resume(); else this.rec.play(); }); }
-  pause() { if (this.rec) this.rec.pause(); }
+  play() { return this._load().then(() => { this.el.playbackRate = this._rate; return this.el.play(); }); }
+  pause() { if (this.el) this.el.pause(); }
 }
 function makeAudio(url) { return isAmrUrl(url) ? new AmrAudio(url) : new Audio(url); }
 
@@ -6281,23 +6301,63 @@ async function startVoiceRecordingNow() {
   };
 }
 
-function tlVoiceHtml() {
-  return `<div class="tl-voice"><button class="tl-voice-play" type="button" title="Play">${PLAY_SVG()}</button><div class="tl-voice-track"><div class="tl-voice-fill"></div></div><span class="tl-voice-time">00:00</span></div>`;
+// The voice-message player: play/pause, the sound wave with a dot (tap or drag to jump), the time under it, and on the message
+// that is playing a speed button: each tap goes 1x, 1.5x, 2x ... 5x, then 0.5x, then 1x. One speed for every chat (kept on this
+// browser), so the speed picked in one conversation is the speed of the next voice message anywhere.
+const VOICE_SPEEDS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 0.5];
+function voiceSpeed() { let v = 1; try { v = Number(localStorage.getItem("voiceSpeed")) || 1; } catch (e) { /* storage blocked */ } return VOICE_SPEEDS.includes(v) ? v : 1; }
+function nextVoiceSpeed() { const v = VOICE_SPEEDS[(VOICE_SPEEDS.indexOf(voiceSpeed()) + 1) % VOICE_SPEEDS.length]; try { localStorage.setItem("voiceSpeed", String(v)); } catch (e) { /* storage blocked */ } return v; }
+const voiceSpeedLabel = (v) => v + "\u00d7";
+function seededWave(key, n) {
+  let h = 2166136261; for (const c of String(key || "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const out = [];
+  for (let i = 0; i < n; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; const r = (h & 0xffff) / 65535; out.push(Math.max(0.12, Math.min(1, (0.45 + 0.35 * Math.sin(i * 0.55 + (h & 7))) * 0.6 + r * 0.5))); }
+  return out;
+}
+function drawVoiceWave(canvas, bars, frac, used) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const g = canvas.getContext("2d"), cs = getComputedStyle(canvas);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const barW = 2.5, gap = 1.6, dotR = Math.min(h / 2, 6.5), left = dotR, right = w - dotR;
+  const n = Math.max(8, Math.floor((right - left + gap) / (barW + gap))), dotX = left + frac * (right - left), mid = h / 2;
+  g.lineCap = "round"; g.lineWidth = barW;
+  for (let i = 0; i < n; i++) {
+    const x = left + i * (barW + gap) + barW / 2, v = bars[Math.min(bars.length - 1, Math.floor(i / n * bars.length))];
+    const half = Math.max(barW / 2, v * (h / 2 - barW / 2));
+    g.strokeStyle = used && x <= dotX ? cs.getPropertyValue("--vw-played") : cs.getPropertyValue("--vw-rest");
+    g.beginPath(); g.moveTo(x, mid - half); g.lineTo(x, mid + half); g.stroke();
+  }
+  g.fillStyle = used ? cs.getPropertyValue("--vw-played") : cs.getPropertyValue("--vw-fresh");
+  g.beginPath(); g.arc(dotX, mid, dotR, 0, Math.PI * 2); g.fill();
+}
+function tlVoiceHtml(isOut) {
+  return `<div class="tl-voice${isOut ? " out" : ""}"><button class="tl-voice-speed" type="button" title="Playback speed" hidden>${voiceSpeedLabel(voiceSpeed())}</button><button class="tl-voice-play" type="button" title="Play">${PLAY_SVG()}</button><div class="tl-voice-col"><canvas class="tl-voice-track"></canvas><span class="tl-voice-time">0:00</span></div></div>`;
 }
 function wireVoice(root, url, onFirstPlay) {
   const box = root.querySelector(".tl-voice");
   if (!box) return;
-  const btn = box.querySelector(".tl-voice-play"), fill = box.querySelector(".tl-voice-fill"), time = box.querySelector(".tl-voice-time"), track = box.querySelector(".tl-voice-track");
-  let a = null, started = false;
+  const btn = box.querySelector(".tl-voice-play"), track = box.querySelector(".tl-voice-track"), time = box.querySelector(".tl-voice-time"), spd = box.querySelector(".tl-voice-speed");
+  const clk = (sec) => { const s = Math.max(0, Math.round(sec || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  let a = null, started = false, bars = seededWave(url, 48), frac = 0, used = false;
+  const draw = () => drawVoiceWave(track, (a && a.wave) || bars, frac, used);
+  requestAnimationFrame(draw);
   const make = () => {
     if (a) return a;
     a = makeAudio(url);
     a.preload = "metadata";
-    a.onloadedmetadata = () => { if (isFinite(a.duration)) time.textContent = clockOf(a.duration); };
-    a.ontimeupdate = () => { if (a.duration) { fill.style.width = (100 * a.currentTime / a.duration) + "%"; time.textContent = clockOf(a.currentTime); } };
-    a.onended = () => { btn.innerHTML = PLAY_SVG(); fill.style.width = "0"; time.textContent = clockOf(a.duration); tlVoicePlaying = null; };
+    a.onloadedmetadata = () => { if (isFinite(a.duration)) time.textContent = clk(a.duration); draw(); };
+    a.ontimeupdate = () => { if (a.duration) { frac = a.currentTime / a.duration; time.textContent = clk(a.currentTime); draw(); } };
+    a.onended = () => { btn.innerHTML = PLAY_SVG(); frac = 0; draw(); time.textContent = clk(a.duration); tlVoicePlaying = null; };
     a.onerror = () => { btn.innerHTML = PLAY_SVG(); tlToast("This recording is in a format this page cannot play. Listen to it on the flip phone."); };
     return a;
+  };
+  spd.onclick = (e) => {
+    e.stopPropagation();
+    const v = nextVoiceSpeed();
+    spd.textContent = voiceSpeedLabel(v);
+    if (a) a.playbackRate = v;
   };
   btn.onclick = (e) => {
     e.stopPropagation();
@@ -6305,15 +6365,30 @@ function wireVoice(root, url, onFirstPlay) {
     if (!au.paused) { au.pause(); btn.innerHTML = PLAY_SVG(); return; }
     if (tlVoicePlaying && tlVoicePlaying !== au) { tlVoicePlaying.pause(); tlVoicePlaying.dispatchEvent(new Event("tlstop")); }
     tlVoicePlaying = au;
-    au.addEventListener("tlstop", () => { btn.innerHTML = PLAY_SVG(); });
-    au.play().then(() => { btn.innerHTML = PAUSE_SVG(); if (!started) { started = true; if (onFirstPlay) onFirstPlay(); } }).catch(() => { /* onerror says it */ });
+    au.addEventListener("tlstop", () => { btn.innerHTML = PLAY_SVG(); spd.hidden = true; frac = 0; used = false; draw(); });
+    au.playbackRate = voiceSpeed(); // the speed picked last, in this chat or another
+    spd.textContent = voiceSpeedLabel(voiceSpeed());
+    spd.hidden = false;
+    used = true;
+    au.play().then(() => { au.playbackRate = voiceSpeed(); btn.innerHTML = PAUSE_SVG(); draw(); if (!started) { started = true; if (onFirstPlay) onFirstPlay(); } }).catch(() => { /* onerror says it */ });
   };
-  track.onclick = (e) => {
-    e.stopPropagation();
+  const seekTo = (clientX, done) => {
+    const r = track.getBoundingClientRect();
+    frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    used = true; draw();
+    if (!done) return;
     const au = make();
-    const f = (e.clientX - track.getBoundingClientRect().left) / track.clientWidth;
-    if (au.duration) au.currentTime = Math.max(0, Math.min(1, f)) * au.duration;
+    if (au.duration) au.currentTime = frac * au.duration;
+    else if (au.paused) btn.click(); // not loaded yet: start it (it starts from the beginning)
   };
+  track.onpointerdown = (e) => {
+    e.stopPropagation();
+    track.setPointerCapture(e.pointerId);
+    seekTo(e.clientX, false);
+    track.onpointermove = (ev) => seekTo(ev.clientX, false);
+    track.onpointerup = (ev) => { track.onpointermove = null; track.onpointerup = null; seekTo(ev.clientX, true); };
+  };
+  track.onclick = (e) => e.stopPropagation();
 }
 
 // ---------- Calls, like the tablet's list: day headings, picture, name, arrow + time; with Message and quick replies on each ----------
