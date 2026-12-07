@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "d72d7b977c9dbc6522e48d2455a792cd65c5fe8d",
-    "publishedAt": "2026-12-07T18:33:04Z",
-    "build": 731,
-    "notes": "Pick which quick boxes you want: Settings > Layout > Quick boxes has a switch for Unread, Drafts and Muted, each on its own. The home-screen widget follows the same choice.",
-    "apkSha256": "54eba807ea108724a93fef400acfcde8b876a3ee96b82c834fbbb54d78c29138"
+    "sha": "f317ee528947a6c6697b61ed99b5b060e6aa72fb",
+    "publishedAt": "2026-12-07T18:37:53Z",
+    "build": 732,
+    "notes": "Hold a quick box and you can now hide just that box (Hide the Drafts box, for example), or turn off all quick boxes. Show a hidden one again in Settings > Layout > Quick boxes.",
+    "apkSha256": "0d1287ded9c33c0238b6e86806b8b661a28404b750e16b49cae602309dbf86af"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",

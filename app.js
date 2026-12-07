@@ -4407,7 +4407,7 @@ function quickTap(b) {
 // tap = only those chats; hold without moving = the menu; floating: drag = move all three (kept on this browser)
 function quickWireBox(b, floatEl) {
   let hold = null, down = false, held = false, drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
-  b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); quickMenu(); };
+  b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); quickMenu(b.dataset.k); };
   b.onclick = (e) => { e.stopPropagation(); if (e.detail === 0) quickTap(b); }; // pointer taps are handled on pointerup; this is the keyboard
   for (const ev of ["mousedown", "touchstart"]) b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); // not a hold on the chat
   b.onpointerdown = (e) => {
@@ -4416,7 +4416,7 @@ function quickWireBox(b, floatEl) {
     if (floatEl) { try { b.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } ox = floatEl.offsetLeft; oy = floatEl.offsetTop; }
     down = true; held = false; drag = false; sx = e.clientX; sy = e.clientY;
     clearTimeout(hold);
-    hold = setTimeout(() => { if (!down || drag) return; held = true; if (navigator.vibrate) navigator.vibrate(20); quickMenu(); }, LONG_PRESS_MS);
+    hold = setTimeout(() => { if (!down || drag) return; held = true; if (navigator.vibrate) navigator.vibrate(20); quickMenu(b.dataset.k); }, LONG_PRESS_MS);
   };
   b.onpointermove = (e) => {
     if (!down) return;
@@ -4444,12 +4444,14 @@ function quickWireBox(b, floatEl) {
     } else if (!held && e.type === "pointerup") quickTap(b);
   };
 }
-async function quickMenu() {
+async function quickMenu(kind) {
+  const box = QUICK_BOXES.find(([k]) => k === kind) || QUICK_BOXES[0];
   const fl = quickFloating(), right = quickRight();
   const choice = await showActionSheet("Quick boxes", [
     { label: right ? "⬅️ Move to the left side" : "➡️ Move to the right side", value: "side" },
     { label: fl ? "📌 Don't float (put back in the chats)" : "🎈 Float (drag them anywhere)", value: "float" },
-    { label: "✖️ Turn off quick boxes", value: "off" },
+    { label: "🙈 Hide the " + box[1] + " box", value: "hide" },
+    { label: "✖️ Turn off all quick boxes", value: "off" },
   ]);
   if (choice === "side") {
     setQuickPref("side", right ? "left" : "right");
@@ -4457,6 +4459,10 @@ async function quickMenu() {
   } else if (choice === "float") {
     setQuickPref("float", fl ? "0" : "1");
     if (!fl) setQuickPref("fpos", JSON.stringify({ x: right ? 1 : 0, y: 0.05 }));
+  } else if (choice === "hide") {
+    setQuickPref("show_" + box[0], "0");
+    if (quickFilter === box[0]) quickFilter = null;
+    tlToast("Show it again in Settings > Quick boxes");
   } else if (choice === "off") {
     setQuickBoxesOn(false);
     tlToast("Turn them back on in Settings > Quick boxes");
