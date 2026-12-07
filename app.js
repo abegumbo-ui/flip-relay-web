@@ -4242,7 +4242,8 @@ function filteredConversations() {
 function setConversationTitle() {
   const h = document.querySelector("#screen-conversations .topbar h2");
   if (!h) return;
-  const want = groupsView && !groupsInMessages() ? "Groups" : "Message+";
+  const qb = quickFilter && quickBoxesOn() ? QUICK_BOXES.find(([k]) => k === quickFilter) : null; // inside a box: its name on top
+  const want = qb ? qb[1] : groupsView && !groupsInMessages() ? "Groups" : "Message+";
   if (h.dataset.greetBusy) h.dataset.greetNormal = want; // the greeting is playing: it will put this one back
   else h.textContent = want;
 }
@@ -4471,7 +4472,7 @@ async function quickMenu(kind) {
 }
 function quickRowCell(item, idx, total, all) {
   const shown = quickShownBoxes();
-  if (!quickBoxesOn() || quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= shown.length) return;
+  if (!quickBoxesOn() || quickFilter || quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= shown.length) return;
   const kinds = shown.slice(idx, idx === total - 1 ? shown.length : idx + 1);
   const left = !quickRight();
   const cell = document.createElement("div");
@@ -4496,7 +4497,7 @@ function quickFloatRender(list, all) {
   const host = list.parentElement;
   if (!host) return;
   host.querySelectorAll(":scope > .tl-quick-float").forEach((n) => n.remove());
-  if (!quickBoxesOn() || !quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || !quickShownBoxes().length) return;
+  if (!quickBoxesOn() || quickFilter || !quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || !quickShownBoxes().length) return;
   if (getComputedStyle(host).position === "static") host.style.position = "relative";
   const f = document.createElement("div");
   f.className = "tl-quick-float";

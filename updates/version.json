@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "f317ee528947a6c6697b61ed99b5b060e6aa72fb",
-    "publishedAt": "2026-12-07T18:37:53Z",
-    "build": 732,
-    "notes": "Hold a quick box and you can now hide just that box (Hide the Drafts box, for example), or turn off all quick boxes. Show a hidden one again in Settings > Layout > Quick boxes.",
-    "apkSha256": "0d1287ded9c33c0238b6e86806b8b661a28404b750e16b49cae602309dbf86af"
+    "sha": "0a9c4058771dc46417b20f5e43951cfc21b68227",
+    "publishedAt": "2026-12-07T18:51:47Z",
+    "build": 733,
+    "notes": "Tap a quick box and you get a plain list of just those chats, with the box's name on top (Unread, Drafts or Muted) and no boxes in the way. Swipe back or press Back to return to all your chats.",
+    "apkSha256": "b1f8d411660ee08c99f7a0220560e49478610f8b5643fa850e44f388992fb273"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
