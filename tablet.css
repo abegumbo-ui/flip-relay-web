@@ -613,3 +613,7 @@ body.gm .tl-quick-float.dragging .tl-quick-box { box-shadow: 0 8px 16px rgba(0,0
   .tl-filter { background: var(--gm-card, #1e2433); }
   .tl-filter svg { fill: #d6e3ff; }
 }
+/* forward button beside a message with a link */
+body.gm .gm-fwd-btn { flex: none; align-self: center; width: 40px; height: 40px; margin: 0 8px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #45464f; border-radius: 50%; background: none; color: #45464f; cursor: pointer; }
+body.gm .gm-fwd-btn svg { fill: currentColor; }
+@media (prefers-color-scheme: dark) { body.gm .gm-fwd-btn { border-color: #c4c6d0; color: #c4c6d0; } }

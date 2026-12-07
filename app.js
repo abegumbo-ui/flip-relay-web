@@ -4794,6 +4794,18 @@ function renderChat(number) {
         if (selectionMode) toggleSelection(messageId); else openImageViewer(imageUrl);
       });
     }
+    // like Google Messages: a round forward button beside a message with a link (one tap: pick who gets it; the text goes as it is)
+    if (!showCircle && !isScheduled && m.body && /(https?:\/\/|www\.)\S+/i.test(m.body)) {
+      const fb = document.createElement("button");
+      fb.type = "button";
+      fb.className = "gm-fwd-btn gm-only";
+      fb.title = "Forward";
+      fb.innerHTML = svgIcon("forward", 22);
+      const body = m.body;
+      fb.addEventListener("click", (e) => { e.stopPropagation(); startForward(body); });
+      const bub = row.querySelector(".bubble");
+      if (bub && bub.parentElement === row) { if (isOut) bub.before(fb); else bub.after(fb); }
+    }
     list.appendChild(row);
     if (!isScheduled) {
       const t = document.createElement("div");
