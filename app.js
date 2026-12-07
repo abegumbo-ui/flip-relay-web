@@ -4393,7 +4393,7 @@ function quickRowCell(item, idx, total, all) {
   cell.className = "tl-quick-cell";
   cell.innerHTML = '<span class="tl-quick-line"></span><span class="tl-quick-stack">' + kinds.map(([k, label, icon]) => {
     const n = all.filter((c) => quickMatch(k, c)).length;
-    return `<button type="button" class="tl-quick-box${quickFilter === k ? " on" : ""}" data-k="${k}" data-n="${n}">${svgIcon(icon)}<span>${label}${n ? "&nbsp;&nbsp;" + (n > 999 ? "999+" : n) : ""}</span></button>`;
+    return `<button type="button" class="tl-quick-box sq${quickFilter === k ? " on" : ""}" data-k="${k}" data-n="${n}" title="${label}" aria-label="${label}${n ? ", " + n : ""}">${svgIcon(icon)}${n ? `<span class="tl-quick-n">${n > 999 ? "999+" : n}</span>` : ""}</button>`;
   }).join("") + "</span>";
   cell.querySelectorAll(".tl-quick-box").forEach((b) => {
     b.addEventListener("click", (e) => {
