@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "fa7967a2454404d6c8bfbbe827b656361b3b8548",
-    "publishedAt": "2026-12-07T17:26:00Z",
-    "build": 724,
-    "notes": "Voice messages look and work like WhatsApp: a play/pause button, the sound wave with a dot you can drag, and a speed button. Tap the speed button to go 1x, 1.5x, 2x ... up to 5x, then 0.5x, then back to 1x. The speed you pick stays for every voice message in every chat.",
-    "apkSha256": "8bb6d6b33ac47c7132b9d0ecc8ed15f5f57821c32c91c5ac46a2672d43bad4ed"
+    "sha": "06bb98956afb212c3a515f1cf9cfe3091622d752",
+    "publishedAt": "2026-12-07T17:34:21Z",
+    "build": 725,
+    "notes": "New: small floating boxes at the top of your chats - Unread, Drafts and Muted, each with how many. Tap one to see only those chats; tap it again to see them all. Turn them off in Settings > Messages > Quick boxes.\nSince the last update: voice messages have a sound wave you can drag and a speed button (1x up to 5x, then 0.5x) that stays the same in every chat.",
+    "apkSha256": "bab9b98bc4d56b77ddd639702af37f696e897e6d5797f3a5b58966439edefbfd"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
