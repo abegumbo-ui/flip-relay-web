@@ -4264,12 +4264,82 @@ function quickBoxesHtml(all) {
     return `<button type="button" class="tl-quick-box${quickFilter === k ? " on" : ""}" data-k="${k}">${svgIcon(icon)}<span>${label}${n ? "&nbsp;&nbsp;" + (n > 999 ? "999+" : n) : ""}</span></button>`;
   }).join("")}</div>`;
 }
+const QUICK_W = 132, QUICK_H = 38;
+function quickSaved(k) { try { return JSON.parse(localStorage.getItem("flip_relay_quick_pos_" + k) || "null"); } catch (e) { return null; } }
+function quickPlace(list) {
+  const w = list.clientWidth, h = list.clientHeight;
+  list.querySelectorAll(".tl-quick-box").forEach((b, i) => {
+    const sv = quickSaved(b.dataset.k);
+    const x = sv ? sv.x * w : w - QUICK_W - 16, y = sv ? sv.y * h : 14 + i * (QUICK_H + 10);
+    b.style.left = Math.max(0, Math.min(w - QUICK_W, x)) + "px";
+    b.style.top = Math.max(0, Math.min(h - QUICK_H, y)) + "px";
+  });
+}
+// the chats a box sits on, at the top of the list, are pulled in so the box does not cover their text
+function quickPush(list) {
+  list.querySelectorAll(".conversation-item").forEach((it) => { it.style.paddingRight = ""; });
+  const w = list.clientWidth, boxes = [...list.querySelectorAll(".tl-quick-box")].map((b) => ({ l: parseFloat(b.style.left), t: parseFloat(b.style.top) }));
+  if (!boxes.length) return;
+  const lr = list.getBoundingClientRect();
+  list.querySelectorAll(".conversation-item").forEach((it) => {
+    const r = it.getBoundingClientRect(), top = r.top - lr.top + list.scrollTop, bottom = top + r.height;
+    let push = 0;
+    for (const b of boxes) if (b.l >= w / 2 && b.t + QUICK_H > top + 6 && b.t < bottom - 6) push = Math.max(push, w - b.l + 8);
+    if (push) it.style.paddingRight = push + "px";
+  });
+}
+// tap = only those chats (tap again: all); hold, then drag = move the box (kept on this browser)
+function quickWire(list) {
+  list.querySelectorAll(".tl-quick-box").forEach((b) => {
+    let hold = null, dragging = false, moved = false, sx = 0, sy = 0, bx = 0, by = 0;
+    b.onclick = (e) => e.stopPropagation();
+    b.oncontextmenu = (e) => e.preventDefault();
+    b.onpointerdown = (e) => {
+      e.stopPropagation();
+      b.setPointerCapture(e.pointerId);
+      sx = e.clientX; sy = e.clientY; bx = parseFloat(b.style.left) || 0; by = parseFloat(b.style.top) || 0; dragging = false; moved = false;
+      hold = setTimeout(() => { dragging = true; b.classList.add("dragging"); if (navigator.vibrate) navigator.vibrate(20); }, 450);
+    };
+    b.onpointermove = (e) => {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!dragging) { if (Math.abs(dx) > 8 || Math.abs(dy) > 8) { moved = true; clearTimeout(hold); } return; }
+      e.preventDefault();
+      b.style.left = Math.max(0, Math.min(list.clientWidth - QUICK_W, bx + dx)) + "px";
+      b.style.top = Math.max(0, Math.min(list.clientHeight - QUICK_H, by + dy)) + "px";
+    };
+    b.onpointerup = b.onpointercancel = (e) => {
+      clearTimeout(hold);
+      if (dragging) {
+        b.classList.remove("dragging");
+        try { localStorage.setItem("flip_relay_quick_pos_" + b.dataset.k, JSON.stringify({ x: parseFloat(b.style.left) / list.clientWidth, y: parseFloat(b.style.top) / list.clientHeight })); } catch (err) { /* storage blocked */ }
+        quickPush(list);
+      } else if (!moved && e.type === "pointerup") setQuickFilter(quickFilter === b.dataset.k ? null : b.dataset.k);
+      dragging = false;
+    };
+  });
+}
+// Back (the browser's, or a swipe on a phone) while a box is on: back to all the chats, not out of the page
+let quickInHistory = false;
+function setQuickFilter(k) {
+  const list = el("conversation-list");
+  if (k && !quickInHistory) { try { history.pushState({ tlQuick: 1 }, ""); quickInHistory = true; } catch (e) { /* no history here */ } }
+  if (!k && quickInHistory) { quickInHistory = false; quickFilter = null; try { history.back(); } catch (e) { /* no history */ } renderConversationList(); list.scrollTop = 0; return; }
+  quickFilter = k;
+  renderConversationList();
+  list.scrollTop = 0;
+}
+window.addEventListener("popstate", () => {
+  if (!quickInHistory) return;
+  quickInHistory = false;
+  if (quickFilter) { quickFilter = null; renderConversationList(); el("conversation-list").scrollTop = 0; }
+});
 function renderConversationList() {
   setConversationTitle();
   const list = el("conversation-list");
   let convos = filteredConversations();
   list.innerHTML = quickBoxesHtml(convos);
-  list.querySelectorAll(".tl-quick-box").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); quickFilter = quickFilter === b.dataset.k ? null : b.dataset.k; renderConversationList(); list.scrollTop = 0; }; });
+  quickPlace(list);
+  quickWire(list);
   if (quickFilter && quickBoxesOn() && !conversationSearchQuery.trim()) convos = convos.filter((c) => quickMatch(quickFilter, c));
   el("empty-state").classList.toggle("hidden", convos.length > 0 || !!quickFilter);
   updateConversationSelectionToolbar();
@@ -4313,6 +4383,7 @@ function renderConversationList() {
     attachLongPress(item, () => showConversationLongPressMenu(number));
     list.appendChild(item);
   }
+  if (list.querySelector(".tl-quick-box")) quickPush(list);
 }
 
 // ---------- lock a chat: a locked chat asks for the app code before it opens (this browser only) ----------
@@ -6552,4 +6623,6 @@ function renderCallsList() {
 }
 
 configGate().then(lockGate).then(() => { init(); applyTheme(); addLockSettingsButton(); addThemeSettingsButton(); });
-
+// the boxes keep their place in proportion when the window changes size
+let tlQuickResize = null;
+window.addEventListener("resize", () => { clearTimeout(tlQuickResize); tlQuickResize = setTimeout(() => { const l = el("conversation-list"); if (l && l.querySelector(".tl-quick-box")) { quickPlace(l); quickPush(l); } }, 150); });
