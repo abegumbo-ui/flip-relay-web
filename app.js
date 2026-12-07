@@ -4390,6 +4390,8 @@ function renderConversationList() {
 // any left over). Hold one: move them to the other side, float them (drag anywhere) or put them back, or turn them off.
 function quickPref(k, d) { try { const v = localStorage.getItem("flip_relay_quick_" + k); return v === null ? d : v; } catch (e) { return d; } }
 function setQuickPref(k, v) { try { localStorage.setItem("flip_relay_quick_" + k, v); } catch (e) { /* storage blocked */ } }
+function quickShown(k) { return quickPref("show_" + k, "1") !== "0"; }
+function quickShownBoxes() { return QUICK_BOXES.filter(([k]) => quickShown(k)); }
 function quickRight() { return quickPref("side", "left") === "right"; }
 function quickFloating() { return quickPref("float", "0") === "1"; }
 function quickFloatPos() { try { return JSON.parse(quickPref("fpos", "null")) || { x: quickRight() ? 1 : 0, y: 0.05 }; } catch (e) { return { x: 0, y: 0.05 }; } }
@@ -4462,8 +4464,9 @@ async function quickMenu() {
   renderConversationList();
 }
 function quickRowCell(item, idx, total, all) {
-  if (!quickBoxesOn() || quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= QUICK_BOXES.length) return;
-  const kinds = QUICK_BOXES.slice(idx, idx === total - 1 ? QUICK_BOXES.length : idx + 1);
+  const shown = quickShownBoxes();
+  if (!quickBoxesOn() || quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || idx >= shown.length) return;
+  const kinds = shown.slice(idx, idx === total - 1 ? shown.length : idx + 1);
   const left = !quickRight();
   const cell = document.createElement("div");
   cell.className = "tl-quick-cell" + (left ? " left" : "");
@@ -4487,11 +4490,11 @@ function quickFloatRender(list, all) {
   const host = list.parentElement;
   if (!host) return;
   host.querySelectorAll(":scope > .tl-quick-float").forEach((n) => n.remove());
-  if (!quickBoxesOn() || !quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode) return;
+  if (!quickBoxesOn() || !quickFloating() || conversationSearchQuery.trim() || conversationSelectionMode || !quickShownBoxes().length) return;
   if (getComputedStyle(host).position === "static") host.style.position = "relative";
   const f = document.createElement("div");
   f.className = "tl-quick-float";
-  f.innerHTML = QUICK_BOXES.map(([k, label, icon]) => quickBoxBtn(k, label, icon, all)).join("");
+  f.innerHTML = quickShownBoxes().map(([k, label, icon]) => quickBoxBtn(k, label, icon, all)).join("");
   host.appendChild(f);
   quickFloatPlace(f);
   f.querySelectorAll(".tl-quick-box").forEach((b) => quickWireBox(b, f));
@@ -5461,6 +5464,7 @@ function tlRowsFor(key) {
       tlRow({ icon: "block", title: "Blocked numbers", sub: "Block a number, see who is blocked, unblock (same list as the flip phone)", onclick: showBlockedList }),
       tlRow({ icon: "bellOff", title: "Muted conversations", sub: "See every muted conversation and unmute (same as the flip phone)", onclick: showMutedList }),
       sw("Quick boxes", "Unread, Drafts and Muted next to your first three chats; tap one to see only those, hold one for options", "chat", quickBoxesOn, (v) => { setQuickBoxesOn(v); renderConversationList(); }),
+      ...(quickBoxesOn() ? QUICK_BOXES.map(([k, label, icon]) => sw("   " + label + " box", "Show the " + label + " box", icon, () => quickShown(k), (v) => { setQuickPref("show_" + k, v ? "1" : "0"); renderConversationList(); })) : []),
     ];
     case "features": {
       const busy = tlRow({ icon: "snooze", title: "I'm busy", sub: "Checking...", onclick: toggleBusyFromWeb });
