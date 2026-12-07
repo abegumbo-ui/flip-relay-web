@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "120bcedf9790f85841c1361fb6a543d07d88d048",
-    "publishedAt": "2026-12-07T19:44:07Z",
-    "build": 736,
-    "notes": "Messages with a link, picture or video now have a round forward button next to them, like Google Messages. Tap it to pick who to send it to. The text is sent as-is (no \"Fwd\" added).",
-    "apkSha256": "a6ddb7a1be87d201ccb208b38f8a545f65fcd0f18eac61ce9ddbfc5b364a191f"
+    "sha": "a3e3a7c74130ad05e9c048f36e19203378078f40",
+    "publishedAt": "2026-12-07T20:11:13Z",
+    "build": 738,
+    "notes": "Search filters: Links and Starred are taken out.",
+    "apkSha256": "bc73d7912fae511d99badac79836f29e6170c7d42f2538c1a9e904aec84e2055"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
