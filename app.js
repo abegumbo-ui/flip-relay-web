@@ -646,15 +646,116 @@ function setupImageViewer() {
 function toggleSearch() {
   const input = el("conv-search-input");
   const showing = !input.classList.contains("hidden");
+  searchBarSetup();
   if (showing) {
     input.value = "";
     conversationSearchQuery = "";
+    searchFilterKey = null;
     input.classList.add("hidden");
     renderConversationList();
   } else {
     input.classList.remove("hidden");
     input.focus();
   }
+  searchFiltersUpdate();
+}
+// ---------- search filters (like Google Messages): a grid when the search opens; a picked one is a chip in the bar, then type a name
+const SEARCH_ICONS = {
+  link: "M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-1.9H7c-1.71,0 -3.1,-1.39 -3.1,-3.1zM8,13h8v-2H8v2zM17,7h-4v1.9h4c1.71,0 3.1,1.39 3.1,3.1s-1.39,3.1 -3.1,3.1h-4V17h4c2.76,0 5,-2.24 5,-5s-2.24,-5 -5,-5z",
+  personAdd: "M15,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM6,10V7H4v3H1v2h3v3h2v-3h3v-2H6zM15,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z",
+};
+const SEARCH_FILTERS = [["unread", "Unread", "chat"], ["drafts", "Drafts", "edit"], ["known", "Known", "person"], ["unknown", "Unknown", "personAdd"], ["groups", "Groups", "group"],
+  ["muted", "Muted", "bellOff"], ["voice", "Voice messages", "micWave"], ["images", "Images", "photo"], ["videos", "Videos", "video"], ["links", "Links", "link"]];
+const SEARCH_MSG_FILTERS = new Set(["voice", "images", "videos", "links"]);
+let searchFilterKey = null, chatKindFilter = null;
+function searchFilterList() { return SEARCH_FILTERS.filter(([k]) => k !== "groups" || (groupsInMessages() && !groupsHidden() && !groupsView)).filter(([k]) => !groupsView || (k !== "known" && k !== "unknown")); }
+function searchMsgMatch(k, m) {
+  if (!m || m.direction === "scheduled") return false;
+  if (k === "voice") return m.attachmentKind === "audio";
+  if (k === "images") return !!m.imageUrl;
+  if (k === "videos") return m.attachmentKind === "video";
+  if (k === "links") return /(https?:\/\/|www\.)\S+/i.test(String(m.body || ""));
+  return false;
+}
+function searchFilterApply(convos) {
+  const k = searchFilterKey;
+  if (!SEARCH_MSG_FILTERS.has(k)) {
+    const named = (c) => { const n = displayName(c.number); return !!n && !/^[\d+\s()-]+$/.test(n); };
+    return convos.filter((c) => k === "groups" ? isMulti(c.number) : k === "known" ? !isMulti(c.number) && named(c) : k === "unknown" ? !isMulti(c.number) && !named(c) : quickMatch(k, c));
+  }
+  const newest = new Map();
+  for (const m of messages) if (searchMsgMatch(k, m)) { const o = newest.get(m.number); if (!o || m.timestamp > o.timestamp) newest.set(m.number, m); }
+  return convos.filter((c) => newest.has(c.number)).map((c) => ({ ...c, last: newest.get(c.number) })).sort((a, b) => b.last.timestamp - a.last.timestamp);
+}
+function searchBarSetup() {
+  if (!ICONS.link) Object.assign(ICONS, SEARCH_ICONS); // (the icon list is made further down the file: added here, once it exists)
+  const input = el("conv-search-input");
+  if (document.getElementById("tl-search-bar")) return;
+  const bar = document.createElement("div");
+  bar.id = "tl-search-bar";
+  input.before(bar);
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.id = "tl-search-chip";
+  chip.hidden = true;
+  chip.onclick = () => { searchFilterKey = null; renderConversationList(); searchFiltersUpdate(); input.focus(); };
+  bar.appendChild(chip);
+  bar.appendChild(input);
+  input.addEventListener("keydown", (e) => { if (e.key === "Backspace" && !input.value && searchFilterKey) { e.preventDefault(); chip.onclick(); } });
+  input.addEventListener("input", searchFiltersUpdate);
+  const grid = document.createElement("div");
+  grid.id = "tl-filter-grid";
+  grid.hidden = true;
+  bar.after(grid);
+}
+function searchFiltersUpdate() {
+  const input = el("conv-search-input"), grid = document.getElementById("tl-filter-grid"), chip = document.getElementById("tl-search-chip"), list = el("conversation-list");
+  if (!grid) return;
+  const open = !input.classList.contains("hidden");
+  const showGrid = open && !searchFilterKey && !input.value.trim();
+  document.getElementById("tl-search-bar").classList.toggle("open", open);
+  grid.hidden = !showGrid;
+  list.hidden = showGrid;
+  if (showGrid) {
+    grid.innerHTML = searchFilterList().map(([k, label, icon]) => `<button type="button" class="tl-filter" data-k="${k}">${svgIcon(icon)}<span>${label}</span></button>`).join("");
+    for (const b of grid.querySelectorAll(".tl-filter")) b.onclick = () => { searchFilterKey = b.dataset.k; renderConversationList(); searchFiltersUpdate(); input.focus(); };
+  }
+  const f = SEARCH_FILTERS.find(([k]) => k === searchFilterKey);
+  chip.hidden = !(open && f);
+  if (f) chip.innerHTML = `<span>${f[1]}</span>${svgIcon("close", 16)}`;
+  input.placeholder = f ? "Search by name" : "Search by name or number";
+}
+// opened from a filter about messages: a bar under the header steps through those messages (up = older, down = newer)
+function chatKindBar() {
+  const old = document.getElementById("tl-kind-bar");
+  if (old) old.remove();
+  const k = chatKindFilter;
+  chatKindFilter = null;
+  if (!k || !currentChatNumber) return;
+  const ids = messages.filter((m) => m.number === currentChatNumber && searchMsgMatch(k, m)).sort((a, b) => a.timestamp - b.timestamp).map((m) => m.id);
+  const list = el("message-list");
+  const rows = () => ids.map((id) => list.querySelector(`.bubble-row[data-mid="${CSS.escape(String(id))}"]`)).filter(Boolean);
+  if (!rows().length) return;
+  const label = (SEARCH_FILTERS.find(([x]) => x === k) || [k, k])[1];
+  const bar = document.createElement("div");
+  bar.id = "tl-kind-bar";
+  bar.innerHTML = `<span class="t"></span><button type="button" title="Older">${svgIcon("arrowUp")}</button><button type="button" title="Newer">${svgIcon("arrowDown")}</button><button type="button" title="Close">${svgIcon("close")}</button>`;
+  list.before(bar);
+  let at = rows().length - 1;
+  const show = () => {
+    const r = rows();
+    if (!r.length) return;
+    at = Math.max(0, Math.min(r.length - 1, at));
+    bar.querySelector(".t").textContent = label + "  " + (at + 1) + "/" + r.length;
+    for (const x of list.querySelectorAll(".tl-kind-on")) x.classList.remove("tl-kind-on");
+    r[at].classList.add("tl-kind-on");
+    r[at].scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  const b = bar.querySelectorAll("button");
+  b[0].onclick = () => { at--; show(); };
+  b[1].onclick = () => { at++; show(); };
+  b[2].onclick = () => { bar.remove(); for (const x of list.querySelectorAll(".tl-kind-on")) x.classList.remove("tl-kind-on"); };
+  show();
 }
 
 // Starts a fresh conversation with a typed number -- openChat() already
@@ -4230,6 +4331,7 @@ function filteredConversations() {
   let convos = conversationsByNumber().filter((c) => !archived.has(c.number));
   if (groupsHidden()) convos = convos.filter((c) => !isMulti(c.number));
   else if (!groupsInMessages()) convos = convos.filter((c) => isMulti(c.number) === groupsView); // groups only on their own tab
+  if (searchFilterKey) convos = searchFilterApply(convos); // a filter picked in the search (Videos, Unknown...): only those chats
   const q = conversationSearchQuery.trim().toLowerCase();
   if (q) {
     const nameHit = ({ number }) => (displayName(number) || "").toLowerCase().includes(q);
@@ -4380,7 +4482,7 @@ function renderConversationList() {
     }
     item.addEventListener("click", () => {
       if (conversationSelectionMode) toggleConversationSelection(number);
-      else openChat(number);
+      else { chatKindFilter = searchFilterKey && SEARCH_MSG_FILTERS.has(searchFilterKey) && !el("conv-search-input").classList.contains("hidden") ? searchFilterKey : null; Promise.resolve(openChat(number)).then(() => setTimeout(chatKindBar, 60)); }
     });
     attachLongPress(item, () => showConversationLongPressMenu(number));
     quickRowCell(item, quickIdx++, convos.length, quickAll);
@@ -4397,9 +4499,9 @@ function leaveQuickBox() {
   quickFilter = null;
   if (quickInHistory) { quickInHistory = false; try { history.back(); } catch (e) { /* no history */ } }
 }
-function quickShown(k) { return quickPref("show_" + k, "1") !== "0"; }
+function quickShown(k) { return quickPref("show_" + k, k === "muted" ? "0" : "1") !== "0"; } // Muted starts off
 function quickShownBoxes() { return QUICK_BOXES.filter(([k]) => quickShown(k)); }
-function quickRight() { return quickPref("side", "left") === "right"; }
+function quickRight() { return quickPref("side2", "right") === "right"; }
 function quickFloating() { return quickPref("float", "0") === "1"; }
 function quickFloatPos() { try { return JSON.parse(quickPref("fpos", "null")) || { x: quickRight() ? 1 : 0, y: 0.05 }; } catch (e) { return { x: 0, y: 0.05 }; } }
 function quickBoxBtn(k, label, icon, all) {
@@ -4447,7 +4549,7 @@ function quickWireBox(b, floatEl) {
       const r = quickFloatBounds(floatEl);
       const fx = (floatEl.offsetLeft - r.x0) / Math.max(1, r.x1 - r.x0), fy = (floatEl.offsetTop - r.y0) / Math.max(1, r.y1 - r.y0);
       setQuickPref("fpos", JSON.stringify({ x: fx, y: fy }));
-      setQuickPref("side", fx > 0.5 ? "right" : "left");
+      setQuickPref("side2", fx > 0.5 ? "right" : "left");
     } else if (!held && e.type === "pointerup") quickTap(b);
   };
 }
@@ -4461,7 +4563,7 @@ async function quickMenu(kind) {
     { label: "✖️ Turn off all quick boxes", value: "off" },
   ]);
   if (choice === "side") {
-    setQuickPref("side", right ? "left" : "right");
+    setQuickPref("side2", right ? "left" : "right");
     if (fl) setQuickPref("fpos", JSON.stringify({ x: right ? 0 : 1, y: quickFloatPos().y }));
   } else if (choice === "float") {
     setQuickPref("float", fl ? "0" : "1");
@@ -4538,6 +4640,7 @@ async function toggleChatLock(number) {
 }
 
 function openChat(number) {
+  { const kb = document.getElementById("tl-kind-bar"); if (kb) kb.remove(); }
   if (lockedChats().has(number) && !chatUnlocked.has(number) && lockStored()) {
     const st = lockStored();
     lockCard({ title: "This chat is locked", text: "Enter your app code to open it.", fields: ["Code"], okLabel: "Open", extra: [{ label: "Cancel", value: "cancel" }],
@@ -4586,6 +4689,7 @@ function renderChat(number) {
   let prevMsg = null, lastShown = 0;
   for (const m of thread) {
     const first = prevMsg === null;
+    const prevTs = first ? 0 : prevMsg.timestamp;
     const needSep = m.direction !== "scheduled" && (first || newStretch(prevMsg.timestamp, m.timestamp));
     const idx = thread.indexOf(m);
     const prevSame = sameRun(prevMsg, m), nextSame = sameRun(m, thread[idx + 1]);
@@ -4597,7 +4701,8 @@ function renderChat(number) {
       const today = new Date();
       const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(dd.getFullYear(), dd.getMonth(), dd.getDate())) / 86400000);
       const clock = dd.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      sep.textContent = (days === 0 ? "Today" : days === 1 ? "Yesterday" : dd.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })) + " \u2022 " + clock;
+      const pd = new Date(prevTs), sameDay = !first && pd.getFullYear() === dd.getFullYear() && pd.getMonth() === dd.getMonth() && pd.getDate() === dd.getDate();
+      sep.textContent = sameDay || days === 0 ? clock : (days === 1 ? "Yesterday" : dd.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })) + " \u2022 " + clock;
       list.appendChild(sep);
       lastShown = m.timestamp;
     }
@@ -4605,6 +4710,7 @@ function renderChat(number) {
     const isScheduled = m.direction === "scheduled";
     const isOut = m.direction === "out";
     row.className = "bubble-row " + (isScheduled ? "out" : m.direction) + (prevSame ? " run-prev" : "") + (nextSame ? " run-next" : "");
+    if (m.id) row.dataset.mid = m.id;
     // in a group, say who wrote each message (their picture and name above the first of a run), like Google Messages
     if (!isOut && !isScheduled && isMulti(number) && m.fromNumber) {
       const prev = thread[thread.indexOf(m) - 1];

@@ -594,3 +594,22 @@ body.gm .tl-quick-float { position: absolute; z-index: 20; display: flex; flex-d
 body.gm .tl-quick-float .tl-quick-box.sq { position: relative; width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 16px; margin: 4px; overflow: visible; touch-action: none; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
 body.gm .tl-quick-float .tl-quick-box.sq svg { width: 22px; height: 22px; }
 body.gm .tl-quick-float.dragging .tl-quick-box { box-shadow: 0 8px 16px rgba(0,0,0,.35); cursor: grabbing; }
+/* search filters: the bar (chip + words), the grid, and the step bar in a chat */
+#tl-search-bar { display: flex; align-items: center; gap: 6px; }
+#tl-search-bar #conv-search-input { flex: 1 1 auto; min-width: 0; }
+#tl-search-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: 12px; padding: 6px 10px 6px 14px; border: 0; border-radius: 18px; background: #dae2ff; color: #1b2b4b; font: inherit; font-size: 15px; cursor: pointer; }
+#tl-search-chip svg { fill: currentColor; }
+#tl-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 14px 16px; overflow-y: auto; flex: 1 1 auto; align-content: start; }
+#tl-filter-grid[hidden] { display: none; }
+.tl-filter { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--gm-card, #e9edf6); color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.tl-filter svg { width: 22px; height: 22px; fill: #1b2b4b; flex: none; }
+#tl-kind-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 16px; background: var(--gm-card, #f9f9ff); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+#tl-kind-bar .t { flex: 1; font-size: 15px; }
+#tl-kind-bar button { border: 0; background: none; color: inherit; padding: 8px; border-radius: 50%; cursor: pointer; }
+#tl-kind-bar svg { fill: currentColor; }
+.bubble-row.tl-kind-on .bubble { outline: 3px solid #0b57d0; outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  #tl-search-chip { background: #2f4378; color: #d6e3ff; }
+  .tl-filter { background: var(--gm-card, #1e2433); }
+  .tl-filter svg { fill: #d6e3ff; }
+}

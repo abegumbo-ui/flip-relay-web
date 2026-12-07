@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "97f3862e6ef0e92bafcbcbec5d92dc70240f1507",
-    "publishedAt": "2026-12-07T19:11:17Z",
-    "build": 734,
-    "notes": "Searching while you're in a quick box (Drafts, Unread or Muted) now searches only those chats.\nIf you swipe or go to another screen (like Groups) and come back, Chats shows all your chats again instead of staying on the box.",
-    "apkSha256": "0bfa832709cf09a987556ceea6ef448c64078f25cfc1756334218ccd173a3cfd"
+    "sha": "f80ed38250148907121ac45d24644dcd6333dcc9",
+    "publishedAt": "2026-12-07T19:39:03Z",
+    "build": 735,
+    "notes": "Search on Chats now opens a list of filters: Unread, Drafts, Known, Unknown, Groups, Muted, Starred, Voice messages, Images, Videos, Links. Pick one, then type a name to narrow it. Open a chat from Videos (or Links, Images...) and arrows at the top jump between those messages.\nIn a chat, the day (like Yesterday) is shown once per day; later times that day show just the time.\nQuick boxes now start on the right side, and the Muted box starts off.",
+    "apkSha256": "b450c02b80f52f112ffaaec5001272fa3883c289d593666fc3d70731e1a9c1fb"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
