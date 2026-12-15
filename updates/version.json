@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "f4d7668b9d2228b528bdffa04c4e8f9c2cbb8176",
-    "publishedAt": "2026-12-15T21:37:43Z",
-    "build": 740,
-    "notes": "Pictures, voice messages and videos from a sync are now saved on this tablet on any internet connection, Wi-Fi or mobile data. Older ones no longer wait for Wi-Fi, which kept them waiting even on some Wi-Fi networks.\nSettings > Flip phone and sync > Sync attachments shows how many are still to download.",
-    "apkSha256": "19c0c39e4caaa8a38351e36c8d9e1a95282e0b64e3d6f2cc34f48e1752820e19"
+    "sha": "ceb3ab76dcb295c82f9e2bd43416bb1fa94c41e3",
+    "publishedAt": "2026-12-15T22:24:56Z",
+    "build": 741,
+    "notes": "Tap a picture and swipe through all the pictures and videos of that chat, with who sent it and when, Save, Delete and a menu on top.\nTap it again for the whole screen: swipe, pinch or double tap to zoom. The name shows for 3 seconds after a swipe or a tap; tap again while it shows to keep it there.\nSave now puts files straight in Downloads.\nFixed: the screen blinking when you close a picture, and pictures that did not open when tapped during a sync.",
+    "apkSha256": "31ab6fd8ece42f76b55eac70b3fde6c92f15c13df6e1f84dcd84a82843aa74c2"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
