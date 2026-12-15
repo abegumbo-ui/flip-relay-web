@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "a3e3a7c74130ad05e9c048f36e19203378078f40",
-    "publishedAt": "2026-12-07T20:11:13Z",
-    "build": 738,
-    "notes": "Search filters: Links and Starred are taken out.",
-    "apkSha256": "bc73d7912fae511d99badac79836f29e6170c7d42f2538c1a9e904aec84e2055"
+    "sha": "d10aed90df3a02e1c4334e05fe52a509964f9e7d",
+    "publishedAt": "2026-12-15T17:05:04Z",
+    "build": 739,
+    "notes": "Pictures, voice messages and videos are now saved on this tablet itself, so they keep working after the flip phone or the cloud deletes them. After this update it saves the older ones by itself: recent ones right away, ones older than 2 months on Wi-Fi. See how far it is in Settings, at the attachments sync.\nFixed: pictures and voice messages that stayed broken even after an attachments sync, and several pictures in one message replacing each other.\nWhen you open a chat from a search, the top now says whose chat it is, not the word you searched.",
+    "apkSha256": "22948b16b8750f65528deefc5a252567e60c3afcc4d48ed39ab55a0cb95f54a2"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
