@@ -1065,6 +1065,62 @@ async function screenLogs({ room, label }) {
   return root;
 }
 
+/** "Sync now": what (messages, attachments, both) and how far back, then the phone is asked (rooms/<room>/syncRequest/<kind> = {at, by, since}). */
+function askSync(room, build) {
+  const RANGES = [["2 months", 2, "m"], ["5 months", 5, "m"], ["1 year", 1, "y"], ["All time", 0, ""], ["Other", -1, ""]];
+  let what = "both", range = 0;
+  const m = document.createElement("div");
+  m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;overflow:auto;padding:16px;display:flex;align-items:center;justify-content:center";
+  const c = card("Sync now");
+  c.style.cssText = "max-width:440px;width:100%;margin:0";
+  const title = (t) => { const d = document.createElement("div"); d.textContent = t; d.style.cssText = "margin:14px 0 6px;font-weight:600"; c.appendChild(d); };
+  const pick = (names, get, set) => {
+    const box = document.createElement("div");
+    box.style.cssText = "display:flex;flex-wrap:wrap;gap:8px";
+    const paint = () => { box.innerHTML = ""; names.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = get() === k ? "" : "ghost"; b.setAttribute("aria-pressed", String(get() === k)); b.style.width = "auto"; b.onclick = () => { set(k); paint(); }; box.appendChild(b); }); };
+    paint();
+    c.appendChild(box);
+  };
+  title("What to sync");
+  pick([["both", "Messages and attachments"], ["texts", "Messages"], ["media", "Attachments"]], () => what, (k) => { what = k; });
+  title("How far back");
+  const other = document.createElement("div");
+  other.style.cssText = "display:none;gap:8px;margin-top:8px";
+  other.innerHTML = '<input id="sy-n" type="number" min="1" value="2" aria-label="How many" style="width:90px"><select id="sy-u" aria-label="Unit" style="width:auto"><option value="d">days</option><option value="w">weeks</option><option value="m">months</option><option value="y">years</option></select>';
+  pick(RANGES.map((x, i) => [i, x[1] > 0 ? "Last " + x[0] : x[0]]), () => range, (k) => { range = k; other.style.display = RANGES[k][1] < 0 ? "flex" : "none"; });
+  c.appendChild(other);
+  const hint = document.createElement("p");
+  hint.className = "meta";
+  hint.textContent = "Nothing is removed from the tablets, missing messages are added. Attachments start after the messages. A tablet paired later gets only what the last sync covered."
+    + (build && build >= 191 ? "" : " This phone is not on Message+ build 191 yet: until it updates, it syncs all time whatever you pick.");
+  c.appendChild(hint);
+  const close = () => m.remove();
+  c.appendChild(actions([
+    { label: "Start", onclick: async () => {
+      let [, n, u] = RANGES[range];
+      if (n < 0) { n = Math.floor(Number(c.querySelector("#sy-n").value)); u = c.querySelector("#sy-u").value; if (!(n > 0)) { alert("Type how many."); return; } }
+      let since = 0;
+      if (n > 0) {
+        const d = new Date();
+        if (u === "d" || u === "w") d.setDate(d.getDate() - n * (u === "w" ? 7 : 1));
+        else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - n * (u === "y" ? 12 : 1)); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+        d.setHours(0, 0, 0, 0);
+        since = d.getTime();
+      }
+      const req = { at: Date.now(), by: "dashboard", since }, all = {};
+      for (const k of what === "both" ? ["texts", "media"] : [what]) all[k] = req;
+      try { await db("PATCH", `rooms/${room}/syncRequest`, all); } catch (e) { alert("Could not send it: " + (e.message || e)); return; }
+      close();
+      alert("Sent. The phone starts within a minute (it has to be on, with internet).");
+      render();
+    } },
+    { label: "Cancel", cls: "ghost", onclick: close },
+  ]));
+  m.onclick = (e) => { if (e.target === m) close(); };
+  m.appendChild(c);
+  document.body.appendChild(m);
+}
+
 async function screenRoom({ room, label }) {
   const root = document.createElement("div");
   const [reg, members, roomKey, names, handNumber, beat] = await Promise.all([dbq(`registry/${room}`), dbq(`rooms/${room}/members`), dbq(`roomKeys/${room}`), dbq("admin/roomNames"), dbq(`admin/roomNumbers/${room}`), dbq(`rooms/${room}/phoneHeartbeat/timestamp`)]);
@@ -1102,6 +1158,7 @@ async function screenRoom({ room, label }) {
       const parts = [];
       if (s.state === "done" && s.count) parts.push(s.count + " messages");
       if (s.state === "done" && kind === "media" && typeof s.done === "number") parts.push(s.done + " files" + (s.skipped ? ", " + s.skipped + " skipped" : ""));
+      if (s.since) parts.push("from " + new Date(s.since).toLocaleDateString() + " on");
       if (s.note) parts.push(s.note);
       parts.push("updated " + ago(s.at));
       const loaded = Object.values(s.loaded || {});
@@ -1109,11 +1166,18 @@ async function screenRoom({ room, label }) {
       sub = parts.join(" · ");
     }
     sg.add(item({ icon: "info", title, sub, pill: pill || undefined, warn }));
-    sg.add(item({ icon: "edit", title: "Start: sync " + title.split(" ")[0].toLowerCase() + " now", sub: "The phone starts within a minute; its progress shows here (Refresh) and on the phone and tablets", onclick: async () => {
-      await db("PUT", `rooms/${room}/syncRequest/${kind}`, { at: Date.now(), by: "dashboard" });
-      render();
-    } }));
   }
+  const syncBusy = ["texts", "media"].filter((k) => sync[k] && ["building", "uploading", "waiting", "paused"].includes(sync[k].state) && Date.now() - (sync[k].at || 0) < 10 * 60 * 1000);
+  sg.add(item({ icon: "edit", title: "Sync now", sub: "Asks what to sync (messages, attachments or both) and how far back (2 months, 5 months, all time...)", onclick: () => {
+    if (syncBusy.length) { alert("A sync is running now. Let it finish, or stop it first."); return; }
+    askSync(room, buildOf(r.app));
+  } }));
+  if (syncBusy.length) sg.add(item({ icon: "edit", title: "Stop the sync", sub: "What was already sent stays on the tablets", onclick: async () => {
+    if (!confirm("Stop the sync that is running?")) return;
+    for (const k of syncBusy) await db("PUT", `rooms/${room}/syncControl/${k}`, { cmd: "stop", at: { ".sv": "timestamp" } });
+    alert("Told the phone to stop.");
+    render();
+  } }));
   root.appendChild(sg);
 
   // crashes and freezes: their own screen (Logs), sorted by device
