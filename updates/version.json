@@ -29,17 +29,17 @@
     "notes": "Fixes messages showing twice after the phone's history sync, and makes opening the app with a large message history much faster (the cleanup of those copies no longer scans every message again and again).\nAlso in this copy: the Performance log (Settings > Performance log), and group texts from a new group start their own group."
   },
   "messageplus_previous": {
-    "versionCode": 26161365,
-    "versionName": "6.4.5-FR GOLOMBECK (build 188)",
-    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26161365/messageplus-26161365.apk",
-    "at": 1795570020043,
-    "notes": "The \"Update available\" row stays at the top of your conversations: after scrolling away and back it is there again, until you update. It also shows up quicker after it is turned on."
-  },
-  "messageplus": {
     "versionCode": 26174002,
     "versionName": "6.4.5-FR GOLOMBECK (build 189)",
     "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26174002/messageplus-26174002.apk",
     "at": 1796328094502,
     "notes": "When you mark a conversation as unread on the tablet, its newest message is unread here too."
+  },
+  "messageplus": {
+    "versionCode": 26191107,
+    "versionName": "6.4.5-FR GOLOMBECK (build 190)",
+    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26191107/messageplus-26191107.apk",
+    "at": 1797354428330,
+    "notes": "When this phone auto-deletes old texts to stay fast, those texts now stay on the tablet. Only texts you delete yourself come off the tablet."
   }
 }
