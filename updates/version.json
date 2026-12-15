@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "ceb3ab76dcb295c82f9e2bd43416bb1fa94c41e3",
-    "publishedAt": "2026-12-15T22:24:56Z",
-    "build": 741,
-    "notes": "Tap a picture and swipe through all the pictures and videos of that chat, with who sent it and when, Save, Delete and a menu on top.\nTap it again for the whole screen: swipe, pinch or double tap to zoom. The name shows for 3 seconds after a swipe or a tap; tap again while it shows to keep it there.\nSave now puts files straight in Downloads.\nFixed: the screen blinking when you close a picture, and pictures that did not open when tapped during a sync.",
-    "apkSha256": "31ab6fd8ece42f76b55eac70b3fde6c92f15c13df6e1f84dcd84a82843aa74c2"
+    "sha": "afee008b77965a50d07d8e21ce91f1be8c9e3322",
+    "publishedAt": "2026-12-15T22:39:30Z",
+    "build": 742,
+    "notes": "Trash: pictures and videos now show in the list. Tap one to see it large, swipe through the others, and restore or delete just that one.\nMessages from an earlier year show the year by the date (in the trash and in search).\nFixed: an old message that was no longer in the cloud disappeared for good a few minutes after you deleted it. It now stays in the trash for 30 days like the rest.",
+    "apkSha256": "e6213692b6c74838ee8a60d388a57658f83859cd0fa4caa8e321e5d713d00004"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
