@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "d10aed90df3a02e1c4334e05fe52a509964f9e7d",
-    "publishedAt": "2026-12-15T17:05:04Z",
-    "build": 739,
-    "notes": "Pictures, voice messages and videos are now saved on this tablet itself, so they keep working after the flip phone or the cloud deletes them. After this update it saves the older ones by itself: recent ones right away, ones older than 2 months on Wi-Fi. See how far it is in Settings, at the attachments sync.\nFixed: pictures and voice messages that stayed broken even after an attachments sync, and several pictures in one message replacing each other.\nWhen you open a chat from a search, the top now says whose chat it is, not the word you searched.",
-    "apkSha256": "22948b16b8750f65528deefc5a252567e60c3afcc4d48ed39ab55a0cb95f54a2"
+    "sha": "f4d7668b9d2228b528bdffa04c4e8f9c2cbb8176",
+    "publishedAt": "2026-12-15T21:37:43Z",
+    "build": 740,
+    "notes": "Pictures, voice messages and videos from a sync are now saved on this tablet on any internet connection, Wi-Fi or mobile data. Older ones no longer wait for Wi-Fi, which kept them waiting even on some Wi-Fi networks.\nSettings > Flip phone and sync > Sync attachments shows how many are still to download.",
+    "apkSha256": "19c0c39e4caaa8a38351e36c8d9e1a95282e0b64e3d6f2cc34f48e1752820e19"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
