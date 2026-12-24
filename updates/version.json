@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "58f1244bd933d22c626cc452aa5d7a1f6459eebf",
-    "publishedAt": "2026-12-24T07:41:28Z",
-    "build": 745,
-    "notes": "Encryption: pairing a new tablet while encryption is on now gets the key by itself. Before, it could miss it until you pressed Settings > Encryption > Get the key.",
-    "apkSha256": "15c78469edee411b4910634c799ad3a25278d1d30b6168c248dd8fa1a0fd3950"
+    "sha": "0e6a22872e1e1312903eef2f37d2917391c7b486",
+    "publishedAt": "2026-12-24T17:03:21Z",
+    "build": 746,
+    "notes": "Encryption: this tablet now gets the key from the flip phone by itself. There's nothing to press.\nBackups (Settings > Backup and restore) are always saved unlocked, so they restore on any device.",
+    "apkSha256": "8553095919695a71ec1190dc1420aebdb54f55b1d6ce3926ac0e0763cf23bc3f"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
