@@ -416,6 +416,8 @@ function init() {
     name: () => (window.flipDesktop ? "Windows app" : "Web page") + " (" + ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "browser") + ")",
     notice: (t) => tlToast(t),
     changed: () => e2eReopen(),
+    dev: () => webDeviceId(),
+    build: () => WEB_BUILD,
   });
   const savedRoom = localStorage.getItem(ROOM_KEY);
   if (savedRoom) {
@@ -1315,7 +1317,7 @@ async function joinRoomWeb(room) {
 }
 // Tells the database which app and build this page is (rooms/<room>/builds/<uid>), so the database rules can refuse builds older than
 // the owner's minimum (admin/minBuild). Once per build; raise WEB_BUILD whenever the page must be reloaded by everyone.
-const WEB_BUILD = 1;
+const WEB_BUILD = 2;
 async function reportBuildWeb(room) {
   const mark = `${room}:${fbUid}:${WEB_BUILD}`;
   try { if (localStorage.getItem("flip_relay_web_build") === mark) return; } catch (e) { /* storage blocked */ }
@@ -1370,8 +1372,7 @@ async function resolvePairing(raw) {
   if (!joined) pairWhy = "join";
   if (viaHash) {
     fetch(`${DATABASE_URL}/rooms/${room}/pairCodes/${hash}.json?auth=${encodeURIComponent(DATABASE_SECRET)}`, { method: "DELETE" }).catch(() => {}); // used up
-    E2E.startPairing(room, p.key);
-    tlToast("Getting the encryption key from the flip phone. Keep the flip on and online.");
+    E2E.startPairing(room, p.key); // the code also hands this page the encryption key, quietly (it is used only once encryption is on)
   }
   return joined ? room : null;
 }
@@ -2643,7 +2644,7 @@ function putReadBy(numbers, ts) {
 let forwardingBody = null;
 
 function startForward(body) {
-  if (E2E.isLockedNote(body)) { tlToast("This message is locked on this page, so it can't be forwarded."); return; }
+  if (E2E.isLockedNote(body)) { tlToast("A locked message can't be forwarded. It opens once this page has the key from the flip phone."); return; }
   forwardingBody = body || "";
   currentChatNumber = null;
   showScreen("conversations");
@@ -4989,10 +4990,10 @@ async function checkDeviceApproval() {
       const now = Date.now();
       const base = `${DATABASE_URL}/registry/${roomId}/tablets/${id}.json`;
       if (!mine) {
-        await fetch(base + "?auth=" + DATABASE_SECRET + "&x-http-method-override=PATCH", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved: !require, name: webDeviceName(), model: webDeviceName(), app: "Web app", firstSeen: now, lastSeen: now }) });
+        await fetch(base + "?auth=" + DATABASE_SECRET + "&x-http-method-override=PATCH", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved: !require, name: webDeviceName(), model: webDeviceName(), app: "Web app · build " + WEB_BUILD, firstSeen: now, lastSeen: now }) });
         allowed = !require;
       } else {
-        fetch(base + "?auth=" + DATABASE_SECRET + "&x-http-method-override=PATCH", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lastSeen: now }) }).catch(() => {});
+        fetch(base + "?auth=" + DATABASE_SECRET + "&x-http-method-override=PATCH", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lastSeen: now, app: "Web app · build " + WEB_BUILD }) }).catch(() => {});
         allowed = mine.approved !== false || !require;
         if (mine.approved === false && require) allowed = false;
       }
@@ -5586,19 +5587,20 @@ function tlSettingsBack() {
 }
 function vmTabShown() { try { return localStorage.getItem("flip_relay_web_vm_tab") !== "0"; } catch (e) { return true; } }
 function callsTabShown() { try { return localStorage.getItem("flip_relay_web_calls_tab") !== "0"; } catch (e) { return true; } }
-// Settings > Flip phone > Encryption: what this page has, and getting the key from the flip phone with a new Pairing Code
+// Settings > Flip phone > Encryption: what this page has (the key comes from the flip phone by itself). Only when the flip waits for
+// its owner's OK, or said no, is a Pairing Code from the flip offered as another way to get it.
 async function openEncryptionPanel(redraw) {
-  await gmNotice(E2E.status(), "Encryption", [
-    ["Get the key", async () => {
-      const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows. Encryption has to be on at the flip (Settings > Flip Relay > Encryption).", "", "Get the encryption key", { positive: "Get the key" });
-      if (code == null || !code.trim()) return;
-      const err = await E2E.getKey(code);
-      if (err) gmNotice(err, "Encryption");
-      else tlToast("Getting the key from the flip phone. Keep the flip on and online.");
-      if (redraw) redraw();
-    }],
-    ["Check now", async () => { await E2E.refresh(); if (redraw) redraw(); gmNotice(E2E.status(), "Encryption"); }],
-  ]);
+  const buttons = [];
+  if (E2E.needsCode && E2E.needsCode()) buttons.push(["Use a code from the flip", async () => {
+    const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows.", "", "Pair with a code from the flip", { positive: "OK" });
+    if (code == null || !code.trim()) return;
+    const err = await E2E.getKey(code);
+    if (err) gmNotice(err, "Encryption");
+    else tlToast("Getting the key from the flip phone. Keep the flip on and online.");
+    if (redraw) redraw();
+  }]);
+  buttons.push(["Check now", async () => { await E2E.refresh(); if (redraw) redraw(); gmNotice(E2E.status(), "Encryption"); }]);
+  await gmNotice(E2E.status(), "Encryption", buttons);
 }
 function tlRowsFor(key) {
   const redraw = () => openSettingsSection(key);

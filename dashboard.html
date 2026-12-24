@@ -455,7 +455,7 @@ function empty(text) { return Object.assign(document.createElement("div"), { cla
 // ---------- navigation ----------
 const stack = [];
 let leave = []; // cleanups of the screen being left (timers, codes shown)
-const TITLES = { devices: "Rooms and devices", security: "Security", datamenu: "Storage and cleanup", mine: "This dashboard", phones: "Phones", tablets: "Tablets", rooms: "Rooms", room: "Room", logs: "Logs", activity: "Tablet activity", oldbuilds: "Shut out old builds", cleanup: "Daily cleanup", pin: "Change PIN", pair: "Pair a new device", notice: "Send a message", rules: "Database rules", retire: "Retire the old secret", storage: "Picture and video files" };
+const TITLES = { devices: "Rooms and devices", security: "Security", datamenu: "Storage and cleanup", mine: "This dashboard", phones: "Phones", tablets: "Tablets", rooms: "Rooms", room: "Room", logs: "Logs", activity: "Tablet activity", oldbuilds: "Shut out old builds", e2e: "Encryption", cleanup: "Daily cleanup", pin: "Change PIN", pair: "Pair a new device", notice: "Send a message", rules: "Database rules", retire: "Retire the old secret", storage: "Picture and video files" };
 function go(name, arg) { stack.push({ name, arg }); render(); }
 function back() { if (stack.length > 1) stack.pop(); render(); }
 $("back").onclick = back;
@@ -474,7 +474,7 @@ async function render() {
   const view = $("view");
   const key = cur.name + ":" + JSON.stringify(cur.arg || {});
   const same = key === lastShown && view.firstChild;
-  const fn = { home: screenHome, devices: screenDevices, security: screenSecurity, datamenu: screenData, mine: screenMine, phones: screenPhones, tablets: screenTablets, rooms: screenRooms, room: screenRoom, logs: screenLogs, activity: screenActivity, oldbuilds: screenOldBuilds, cleanup: screenCleanup, pin: screenPin, pair: screenPair, notice: screenNotice, rules: screenRules, retire: screenRetire, storage: screenStorage }[cur.name];
+  const fn = { home: screenHome, devices: screenDevices, security: screenSecurity, datamenu: screenData, mine: screenMine, phones: screenPhones, tablets: screenTablets, rooms: screenRooms, room: screenRoom, logs: screenLogs, activity: screenActivity, oldbuilds: screenOldBuilds, e2e: screenE2e, cleanup: screenCleanup, pin: screenPin, pair: screenPair, notice: screenNotice, rules: screenRules, retire: screenRetire, storage: screenStorage }[cur.name];
   if (!same) {
     const cached = CACHED.includes(cur.name) ? cget(cur.name) : null;
     view.innerHTML = cached && cached.v && cached.v.html ? cached.v.html : '<div class="pad meta">Loading...</div>';
@@ -644,6 +644,9 @@ async function screenSecurity() {
   const minB = await dbq("admin/minBuild");
   g.add(item({ icon: "shield", title: "Shut out old builds", sub: minB ? `On: phones below build ${minB.phone}, tablets below build ${minB.tablet} get nothing from the database` : "Off: every build can use the relay. Shows which build each device runs",
     chips: [[minB ? "on" : "off", minB ? "warn" : "grey"]], to: "oldbuilds" }));
+  const e2eAll = await dbq("updates/e2e");
+  g.add(item({ icon: "lock", title: "Encryption", sub: e2eAll === "on" ? "On: each room turns it on by itself once all its devices are updated and have the key" : "Off everywhere. Turn it on in one room first to test it (open the room)",
+    chips: [[e2eAll === "on" ? "on" : "off", e2eAll === "on" ? "ok" : "grey"]], to: "e2e" }));
   root.appendChild(g);
   const p = group("Who can join");
   p.add(item({
@@ -652,6 +655,61 @@ async function screenSecurity() {
     toggle: async (v) => { for (const c of Object.keys(d.reg)) await db("PATCH", `registry/${c}`, { requireTabletApproval: v }); await db("PUT", "admin/approveTablets", v); render(); }, on: d.approveOn,
   }));
   root.appendChild(p);
+  return root;
+}
+
+// ---------- encryption switch: updates/e2e for every room, registry/<room>/e2e for one room (it wins). Each flip phone (Message+ 193 or
+// newer) reads both about every 6 minutes; with "on" it turns encryption on by itself once every device it saw in the last 7 days is
+// updated and has the key. It reports to rooms/<room>/e2e/status {mode, on, local, wait, at, build}.
+function e2eSet(v) { return v === "on" || v === "off" ? v : null; }
+function e2eSay(s, one, allOn) {
+  const want = one || (allOn ? "on" : "off");
+  if (!s) return "The flip phone hasn't reported yet (Message+ 193 or newer reports here)";
+  const since = " · last changed " + ago(s.at) + (s.build ? " · flip build " + s.build : "");
+  if (s.mode !== want) return "The flip phone hasn't picked up the switch yet (it checks about every 6 minutes)" + since;
+  if (s.on) return "On: messages go to the cloud locked" + since;
+  if (s.local === "off") return "Off: it was turned off on the flip phone itself (Settings > Flip Relay > Encryption)" + since;
+  if (want !== "on") return "Off" + since;
+  return (s.wait ? "Off for now: it turns on by itself when " + s.wait : "Turning on within a few minutes") + since;
+}
+function e2eRoomGroup(room, setting, status, allOn) {
+  const one = e2eSet(setting), on = !!(status && status.on);
+  const g = group("Encryption");
+  g.add(item({ icon: "lock", title: on ? "On" : "Off", sub: e2eSay(status, one, allOn), chips: [[on ? "on" : "off", on ? "ok" : "grey"]] }));
+  const pick = async (v) => {
+    if (v === one) return;
+    if (v === null) await db("DELETE", `registry/${room}/e2e`); else await db("PUT", `registry/${room}/e2e`, v);
+    render();
+  };
+  const mark = (v) => (one === v ? [["chosen", "ok"]] : []);
+  g.add(item({ icon: "list", title: "Same as every room", sub: "Every room is " + (allOn ? "on" : "off") + " right now (Security > Encryption)", chips: mark(null), onclick: () => pick(null) }));
+  g.add(item({ icon: "lock", title: "On in this room (to test it)", sub: "Turns on by itself once every device in this room is updated and has the key", chips: mark("on"), onclick: () => pick("on") }));
+  g.add(item({ icon: "shield", title: "Off in this room", sub: "Stays off here even when every room is on", chips: mark("off"), onclick: () => pick("off") }));
+  return g;
+}
+async function screenE2e() {
+  const root = document.createElement("div");
+  const [all, reg, names] = await Promise.all([dbq("updates/e2e"), dbq("registry"), dbq("admin/roomNames")]);
+  const on = all === "on";
+  const head = group("Every room");
+  head.add(item({ icon: "lock", title: on ? "On" : "Off everywhere",
+    sub: on ? "Each room turns encryption on by itself once all its devices are updated and have the key. A room set to Off stays off." : "Messages go to the cloud as before. A room set to On (open the room) still uses it, to test it first.",
+    chips: [[on ? "on" : "off", on ? "ok" : "grey"]] }));
+  head.add(actions(on
+    ? [{ label: "Turn off everywhere", cls: "danger", onclick: async () => { if (!confirm("Turn encryption off in every room? Each flip phone turns it off within about 6 minutes. Messages already locked still open on the devices that have the key.")) return; await db("PUT", "updates/e2e", "off"); render(); } }]
+    : [{ label: "Turn on for every room", onclick: async () => { if (!confirm("Turn encryption on for every room? Each flip phone turns it on by itself once all its devices are updated and have the key.")) return; await db("PUT", "updates/e2e", "on"); render(); } }]));
+  root.appendChild(head);
+  root.appendChild(note("A room's own setting wins over this. Needs Message+ 193 on the flip, tablet 746 and a reloaded web page; until then a room waits."));
+  const rooms = Object.keys(reg || {}).sort();
+  const stats = await Promise.all(rooms.map((room) => dbq(`rooms/${room}/e2e/status`)));
+  const g = group("Rooms (" + rooms.length + ")");
+  rooms.forEach((room, i) => {
+    const r = reg[room] || {}, one = e2eSet(r.e2e), s = stats[i], label = (names || {})[room] || room, isOn = !!(s && s.on);
+    const setTxt = one === "on" ? "Set to On here" : one === "off" ? "Set to Off here" : "Same as every room";
+    g.add(item({ icon: "phone", title: label, sub: setTxt + " · " + e2eSay(s, one, on), chips: [[isOn ? "on" : "off", isOn ? "ok" : "grey"]], onclick: () => go("room", { room, label }) }));
+  });
+  if (!rooms.length) g.add(item({ icon: "info", title: "No rooms" }));
+  root.appendChild(g);
   return root;
 }
 
@@ -1341,6 +1399,8 @@ async function screenRoom({ room, label }) {
   if (!nl.length) mg.add(item({ icon: "info", title: "Nothing sent", sub: "Use Send a message on a tablet above" }));
   root.appendChild(mg);
 
+  const [e2eS, e2eAll] = await Promise.all([dbq(`rooms/${room}/e2e/status`), dbq("updates/e2e")]);
+  root.appendChild(e2eRoomGroup(room, r.e2e, e2eS, e2eAll === "on"));
   const manage = group("Manage");
   manage.add(item({ icon: "qr", title: "Pair a new device to this room", sub: "A QR code and a 16-character code for 10 minutes", onclick: () => go("pair", { room }) }));
   manage.add(item({ icon: "tablet", title: "Require the newest update on every tablet here", sub: "Every tablet app shows an update screen on whatever screen is open until it is updated", onclick: async () => { await requireUpdate(room, "all", latestBuild); render(); } }));

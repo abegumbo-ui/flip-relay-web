@@ -6,7 +6,8 @@
   const TOKEN = "FRENC1:";
   const enc = new TextEncoder(), dec = new TextDecoder();
   const subtle = G.crypto.subtle;
-  const LOCKED_NOTE = "🔒 Locked message. To read it, get the key: Settings > Encryption > Get the key.";
+  const LOCKED_PREFIX = "🔒 Locked message";
+  const LOCKED_NOTE = LOCKED_PREFIX + ". It opens by itself once this page has the key from the flip phone.";
 
   // ---------- base64url (no padding), hex
   const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -279,7 +280,7 @@
 
   // ================================================================== on the page
   const LS = "flip_relay_e2e";
-  let cfg = null, cache = null, pairing = false, pairProblem = null, refreshing = false, lastRefresh = 0, lastRefused = 0;
+  let cfg = null, cache = null, pairing = false, pairProblem = null, refreshing = false, lastRefresh = 0, lastRefused = 0, startedEngaged = false;
   function st() { try { return JSON.parse(G.localStorage.getItem(LS) || "{}") || {}; } catch (e) { return {}; } }
   function put(o) { try { G.localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { /* storage blocked */ } cache = null; }
   G.addEventListener("storage", (e) => { if (e.key === LS) cache = null; }); // another tab of this page got the key
@@ -291,20 +292,24 @@
     const room = curRoom();
     if (cache && cache.room === room) return cache;
     const s = st();
-    const ring = room && s.room === room ? parseRing(s.ring) : null;
-    cache = { room, ring, mustLock: !ring && !!room && s.stateRoom === room && !!s.roomOn };
+    // the flip phone was reset and has a new key: the old one is not used (the flip could not open what it locks) until a new code
+    const stale = !!room && s.room === room && s.askState === NEW_FLIP;
+    const ring = room && s.room === room && !stale ? parseRing(s.ring) : null;
+    const here = !!room && s.stateRoom === room, on = here && !!s.roomOn, ever = here && !!s.roomEver;
+    cache = { room, ring, on, ever, mustLock: !ring && on };
     return cache;
   }
   E2E.ring = () => state().ring;
-  /** Encryption is in use for this room (this page has keys, or the flip has it on): only then does anything here change. */
-  E2E.active = () => { const s = state(); return !!(s.ring || s.mustLock); };
+  /** Encryption is in use for this room (it is or was on, and this page has the key; or it is on and this page has none yet): only then does anything here change. */
+  function engaged(s) { return !!(s.mustLock || (s.ring && (s.on || s.ever || s.ring.on))); }
+  E2E.active = () => engaged(state());
   /** The flip has encryption on and this page has no key: nothing may be sent from here (it would go up unlocked). */
   E2E.cannotSend = () => { const s = state(); return !s.ring && s.mustLock; };
   E2E.shown = (body) => (isToken(body) ? LOCKED_NOTE : body);
   /** A message this page could not open: the locked words are kept (to open once the key is here), a plain note is shown meanwhile. */
   E2E.markLocked = (m) => {
     if (!m) return m;
-    if (isToken(m.body)) { m.locked = m.body; m.body = LOCKED_NOTE; }
+    if (isToken(m.body)) { m.locked = m.body; m.body = LOCKED_NOTE; sawToken(); }
     if (isToken(m.contactName)) { m.lockedName = m.contactName; m.contactName = null; }
     return m;
   };
@@ -325,24 +330,36 @@
     }));
     return n;
   };
-  E2E.isLockedNote = (s) => typeof s === "string" && s.indexOf(LOCKED_NOTE) >= 0;
+  E2E.isLockedNote = (s) => typeof s === "string" && s.indexOf(LOCKED_PREFIX) >= 0;
   E2E.status = () => {
     const room = curRoom();
     if (!room) return "Not connected to a flip phone";
     if (pairing || st().pendCode) return pairProblem || "Getting the key from the flip phone... (the flip must be on and online)";
     const s = state();
-    if (!s.ring) return s.mustLock ? "On, but this page doesn't have the key yet: press Get the key" : "Off (turn it on at the flip phone: Settings > Flip Relay > Encryption)";
-    return s.ring.on ? "On: words, pictures and voice messages are locked, and this page has the key" : "Off (this page can still open messages that were locked)";
+    if (!s.ring) {
+      const ask = st().askState || "";
+      if (ask === NEW_FLIP) return "The flip phone was reset and has a new key. Use a new Pairing Code from the flip to get it (button below).";
+      if (ask === "denied") return "The flip phone said no to this page. To read locked messages, use a new Pairing Code from the flip.";
+      if (ask === "held") return "Waiting for the OK on the flip phone (Settings > Flip Relay > Encryption > Waiting for your OK)";
+      return s.on ? "On. Getting the key from the flip phone... (the flip must be on and online)" : "Off. This page gets the key by itself.";
+    }
+    return s.on ? "On. Words, pictures and voice messages are locked, and this page has the key." : "Off. This page already has the key, so it is ready when encryption turns on.";
   };
+  /** The flip phone holds this page's request for its owner's OK, or said no: a Pairing Code from the flip also gives the key. */
+  E2E.needsCode = () => { const s = state(); const ask = st().askState || ""; return ask === NEW_FLIP || (!s.ring && (ask === "held" || ask === "denied")); };
 
-  const NO_KEY = "Not sent: encryption is on and this page doesn't have the key yet. Get it in Settings > Encryption > Get the key.";
+  const NO_KEY = "Not sent yet: this page is still getting the key from the flip phone. Try again in a minute.";
+  const NEW_FLIP = "newflip"; // askState when the flip's box comes from another flip key than the one this page paired with (the flip was reset)
   function refused(text) {
     const now = Date.now();
     if (now - lastRefused < 10000) return;
     lastRefused = now;
-    try { if (cfg) cfg.notice(text || NO_KEY); } catch (e) { /* no notice */ }
+    try { if (cfg) cfg.notice(text || noKey()); } catch (e) { /* no notice */ }
   }
-  E2E.tellNoKey = () => refused(NO_KEY);
+  E2E.tellNoKey = () => refused(noKey());
+  function noKey() {
+    return st().askState === NEW_FLIP ? "Not sent: the flip phone was reset and has a new key. Get it in Settings > Flip phone > Encryption > Use a code from the flip." : NO_KEY;
+  }
 
   // ---------- every request to the cloud: locked on the way out, opened on the way in
   const DB = 1, FILES = 2;
@@ -446,7 +463,7 @@
   // ---------- pictures, videos, voice and contact files: shown from an opened copy (only while encryption is in use)
   function isStorageUrl(u) { return typeof u === "string" && u.startsWith("https://firebasestorage.googleapis.com/"); }
   /** A file that this page could open itself: encryption in use here and the key is here (without a key, files load as before). */
-  function mine(u) { return isStorageUrl(u) && !!state().ring; }
+  function mine(u) { const s = state(); return isStorageUrl(u) && !!s.ring && engaged(s); }
   const blobs = new Map(), ready = new Map(), types = new Map(); // file address -> its opened copy (promise / once there / its kind)
   function openedUrl(url) {
     let p = blobs.get(url);
@@ -606,35 +623,71 @@
       if (!uid) { pairProblem = "Can't get the key yet: no connection. It tries again by itself."; return; }
       const kp = await deviceKeys();
       const mk = await pairMacKey(code);
-      const req = { pub: kp.pub, mac: await mac(mk, reqMessage(room, uid, kp.pub)), name: cfg.name(), at: Date.now() };
+      const req = { pub: kp.pub, mac: await mac(mk, reqMessage(room, uid, kp.pub)), name: cfg.name(), dev: devId(), at: Date.now() };
       const until = Date.now() + 10 * 60000;
       let asked = false;
       while (Date.now() < until) {
         try {
-          if (!asked) asked = (await realFetch(cfg.url(room, "e2e/req/" + uid), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) })).ok;
-          if (asked) {
-            const b = await getJson(room, "e2e/box/" + uid);
-            if (b && b.flip && b.data && b.mac && await macOk(mk, boxMessage(room, uid, b.flip, b.data), b.mac)) {
-              const ring = await boxOpen(await deviceKey(kp.priv, b.flip), room, uid, b.data);
-              if (ring) {
-                saveRing(room, ring, b.flip);
-                const t = st(); delete t.pendRoom; delete t.pendCode; delete t.pendAt; put(t);
-                pairProblem = null;
-                try { cfg.notice("This page has the key now. It reloads to open your messages."); } catch (e) { /* no notice */ }
-                setTimeout(() => G.location.reload(), 1800);
-                return;
-              }
-            }
+          if (!asked) {
+            asked = (await realFetch(cfg.url(room, "e2e/req/" + uid), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) })).ok;
+            if (asked) { const t0 = st(); t0.askedAt = Date.now(); t0.askState = "asked"; put(t0); }
           }
+          if (asked && await takeBox(room, uid)) { pairProblem = null; return; }
         } catch (e) { /* offline for a moment: try again */ }
         await sleep(3000);
       }
-      pairProblem = "The flip phone didn't send the key. Make sure it is on and online, then press Get the key with a new Pairing Code.";
+      pairProblem = "The flip phone hasn't sent the key yet. Keep it on and online; this page keeps asking by itself.";
     } catch (e) {
-      pairProblem = "Couldn't get the key: " + (e && e.message ? e.message : e);
+      pairProblem = "Couldn't get the key yet: " + (e && e.message ? e.message : e) + ". It tries again by itself.";
     } finally {
       pairing = false;
     }
+  }
+  function devId() { try { return cfg && cfg.dev ? String(cfg.dev()) : ""; } catch (e) { return ""; } }
+  /**
+   * This page's box from the flip, if there is one it can trust: from the flip key it already knows; else, while a code pairing waits,
+   * one signed with that code; else (paired before, no code) the first one in this room. True = keys saved.
+   */
+  async function takeBox(room, uid) {
+    const b = await getJson(room, "e2e/box/" + uid).catch(() => null);
+    if (!b || !b.flip || !b.data) return false;
+    const s = st();
+    const known = s.room === room ? s.flipPub : null;
+    const code = s.pendRoom === room ? s.pendCode : null;
+    if (known && b.flip === known) { /* from the flip phone it paired with */ }
+    else if (code) { // a fresh Pairing Code from the flip is the strongest proof: it also replaces the flip key from before (the flip was reset)
+      if (!b.mac || !(await macOk(await pairMacKey(code), boxMessage(room, uid, b.flip, b.data), b.mac))) return false;
+    } else if (known) { // keys from another flip key: only a new Pairing Code from the flip helps
+      if (s.askState !== NEW_FLIP) { const t0 = st(); t0.askState = NEW_FLIP; put(t0); }
+      return false;
+    }
+    if (!s.devPriv) return false;
+    const ring = await boxOpen(await deviceKey(s.devPriv, b.flip), room, uid, b.data);
+    if (!ring) return false;
+    const t = st();
+    if (code) { delete t.pendRoom; delete t.pendCode; delete t.pendAt; }
+    t.askState = "";
+    put(t);
+    if (known && b.flip === known && ring.raw === s.ring && s.askState !== NEW_FLIP) return true; // nothing new
+    const before = engaged(state());
+    saveRing(room, ring, b.flip);
+    keysArrived(before);
+    return true;
+  }
+  /** New keys: open what was locked; a page whose live updates started before it could open anything reloads once. */
+  function keysArrived(wasEngaged) {
+    if (!engaged(state())) return; // encryption was never on here: nothing to open yet
+    if (!wasEngaged || !startedEngaged) {
+      try { cfg.notice("This page has the key now. It reloads to open your messages."); } catch (e) { /* no notice */ }
+      setTimeout(() => G.location.reload(), 1800);
+      return;
+    }
+    try { cfg.changed(); } catch (e) { /* the page shows it on the next update */ }
+  }
+  /** A locked message came in: if this page is not ready for it yet (no key, or encryption only just turned on), look now. */
+  function sawToken() {
+    const s = state();
+    if (cfg && (!s.ring || !startedEngaged) && !refreshing && Date.now() - lastRefresh > 30000) E2E.refresh();
   }
   /** Joined with the one-way hash of a code (encryption is on at the flip): get the keys, the code is the proof. */
   E2E.startPairing = (room, code) => {
@@ -642,11 +695,10 @@
     s.pendRoom = room;
     s.pendCode = normCode(code);
     s.pendAt = Date.now();
-    s.stateRoom = room;
-    s.roomOn = true;
     put(s);
     pairProblem = null;
     pairNow(true);
+    setTimeout(() => E2E.refresh(), 3000); // whether encryption is on there: until then nothing here is held back
   };
   /** Settings > Encryption > Get the key, on a page that is already connected: the code must be one the flip just made. */
   E2E.getKey = async (code) => {
@@ -656,12 +708,15 @@
     const h = await pairHash(code);
     let v = null;
     try { v = await getJson(room, "pairCodes/" + h); } catch (e) { return "No connection. Try again."; }
-    if (!(typeof v === "number" && v > Date.now())) return "That code was already used, has expired, or is not right. Make sure encryption is on at the flip phone (Settings > Flip Relay > Encryption), then make a new Pairing Code.";
+    if (!(typeof v === "number" && v > Date.now())) return "That code was already used, has expired, or is not right. Make a new Pairing Code on the flip phone and try again.";
     realFetch(cfg.url(room, "pairCodes/" + h), { method: "DELETE" }).catch(() => { });
     E2E.startPairing(room, code);
     return null;
   };
-  /** Whether the flip has encryption on, and this page's newest keys (a key change reaches it by itself). */
+  /**
+   * Whether the flip has encryption on; this page's newest keys (a key change reaches it by itself); with no key yet, asking the flip
+   * for it (it answers devices paired before, and asks its owner about any other); with a key, telling the flip which one it has.
+   */
   E2E.refresh = async () => {
     if (!cfg || refreshing) return;
     refreshing = true;
@@ -670,35 +725,61 @@
       const room = curRoom();
       if (!room) return;
       const uid = await cfg.uid(); // signed in first: every read needs it
+      if (!uid) return;
       const state0 = await getJson(room, "e2e/state").catch(() => undefined);
       if (state0 !== undefined) {
-        const on = !!(state0 && state0.on), s = st();
-        if (s.stateRoom !== room || !!s.roomOn !== on) { s.stateRoom = room; s.roomOn = on; put(s); }
+        const on = !!(state0 && state0.on), ever = !!(state0 && (state0.ever || state0.on)), s = st();
+        if (s.stateRoom !== room || !!s.roomOn !== on || !!s.roomEver !== ever) { s.stateRoom = room; s.roomOn = on; s.roomEver = ever; put(s); }
       }
-      const s = st();
-      if (!s.flipPub || !s.devPriv || !uid || s.room !== room) return; // never got keys in this room
-      const b = await getJson(room, "e2e/box/" + uid).catch(() => null);
-      if (!b || !b.data) return; // taken off the list: it keeps what it has
-      if (b.flip !== s.flipPub) return; // only keys from the flip phone it paired with
-      const ring = await boxOpen(await deviceKey(s.devPriv, s.flipPub), room, uid, b.data);
-      if (ring && ring.raw !== s.ring) {
-        saveRing(room, ring, null);
-        try { cfg.changed(); } catch (e) { /* the page shows it on the next update */ }
+      await deviceKeys();
+      await takeBox(room, uid);
+      const now = state();
+      if (now.ring && engaged(now) && !startedEngaged) { // encryption just turned on: the live updates must start again to open things
+        startedEngaged = true;
+        try { cfg.notice("Encryption is on now. This page reloads to open your messages."); } catch (e) { /* no notice */ }
+        setTimeout(() => G.location.reload(), 1800);
+        return;
       }
+      if (!now.ring) await ask(room, uid);
+      else await has(room, uid, now.ring);
     } catch (e) {
       /* offline: next time */
     } finally {
       refreshing = false;
     }
   };
+  /** No key yet: ask the flip phone (again after 30 minutes if nothing came), and note whether the flip holds it for its owner's OK. */
+  async function ask(room, uid) {
+    const s = st();
+    if (s.pendCode && s.pendRoom === room) return; // the code pairing asks by itself
+    if (s.askState === NEW_FLIP) return; // the flip was reset: only a new Pairing Code from it helps
+    const q = await getJson(room, "e2e/req/" + uid).catch(() => undefined);
+    if (q === undefined) return; // offline
+    const askState = !q ? "" : q.denied ? "denied" : q.held ? "held" : "asked";
+    if ((s.askState || "") !== askState) { const t = st(); t.askState = askState; put(t); }
+    if (q && (askState !== "asked" || Date.now() - (s.askedAt || 0) < 30 * 60000)) return; // waiting already
+    const kp = await deviceKeys();
+    const req = { pub: kp.pub, name: cfg.name(), dev: devId(), at: Date.now() };
+    const r = await realFetch(cfg.url(room, "e2e/req/" + uid), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
+    if (r.ok) { const t = st(); t.askedAt = Date.now(); t.askState = "asked"; put(t); }
+  }
+  /** Tells the flip which key this page has (when it changes, and a few times a day): it waits for every device before turning on. */
+  async function has(room, uid, ring) {
+    const s = st(), mark = room + "|" + ring.cur + "|" + devId() + "|" + uid;
+    if (s.hasSent === mark && Date.now() - (s.hasAt || 0) < 6 * 3600000) return;
+    const body = { dev: devId(), kid: ring.cur, at: Date.now(), b: typeof cfg.build === "function" ? cfg.build() : (cfg.build || 0) };
+    const r = await realFetch(cfg.url(room, "e2e/has/" + uid), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.ok) { const t = st(); t.hasSent = mark; t.hasAt = Date.now(); put(t); }
+  }
   missingHook = () => { if (cfg && !refreshing && Date.now() - lastRefresh > 30000) E2E.refresh(); };
 
   /** From app.js once it is ready: how to reach the cloud, who this page is, how to tell the user, what to do when keys change. */
   E2E.init = (c) => {
     cfg = c;
     cache = null;
+    startedEngaged = engaged(state()); // the live updates opened from now on go through this page's opener only when this is true
     setTimeout(() => { if (st().pendCode) pairNow(); }, 5000);
     setTimeout(() => E2E.refresh(), 15000);
-    setInterval(() => E2E.refresh(), 10 * 60000);
+    setInterval(() => { if (!state().ring || Date.now() - lastRefresh > 9 * 60000) E2E.refresh(); }, 3 * 60000); // no key yet: every 3 minutes
   };
 })(typeof window !== "undefined" ? window : globalThis);
