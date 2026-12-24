@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "0e6a22872e1e1312903eef2f37d2917391c7b486",
-    "publishedAt": "2026-12-24T17:03:21Z",
-    "build": 746,
-    "notes": "Encryption: this tablet now gets the key from the flip phone by itself. There's nothing to press.\nBackups (Settings > Backup and restore) are always saved unlocked, so they restore on any device.",
-    "apkSha256": "8553095919695a71ec1190dc1420aebdb54f55b1d6ce3926ac0e0763cf23bc3f"
+    "sha": "29fa4b123d7647d8df2ce9b70270e3a3c8257723",
+    "publishedAt": "2026-12-24T17:25:37Z",
+    "build": 747,
+    "notes": "Encryption: if the flip phone is ever reset and gets a new key, this tablet now tells you and asks for a new Pairing Code, instead of quietly not sending.",
+    "apkSha256": "8d931fbc4236bfb2da93f6cb5f62210ce2d79a889702498f2f9f01d46cfe28e0"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
