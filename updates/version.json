@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "afee008b77965a50d07d8e21ce91f1be8c9e3322",
-    "publishedAt": "2026-12-15T22:39:30Z",
-    "build": 742,
-    "notes": "Trash: pictures and videos now show in the list. Tap one to see it large, swipe through the others, and restore or delete just that one.\nMessages from an earlier year show the year by the date (in the trash and in search).\nFixed: an old message that was no longer in the cloud disappeared for good a few minutes after you deleted it. It now stays in the trash for 30 days like the rest.",
-    "apkSha256": "e6213692b6c74838ee8a60d388a57658f83859cd0fa4caa8e321e5d713d00004"
+    "sha": "d4d14e768980a73621bc4c1e188f4439793df503",
+    "publishedAt": "2026-12-24T07:01:38Z",
+    "build": 743,
+    "notes": "Encryption: once it is turned on at the flip phone (Settings > Flip Relay > Encryption), your messages, pictures and voice messages are locked in the cloud, and only the devices you pair can read them.\nAfter it is turned on, pair this tablet again with a Pairing Code from the flip to get the key. Until then, new messages show as locked and nothing is sent from this tablet.\nSettings > Encryption shows whether this tablet has the key.",
+    "apkSha256": "4962ba852290da3879808308391d71c4a04ed9ee5c21df2fdad3257bd618dffa"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
