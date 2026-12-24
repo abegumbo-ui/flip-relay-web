@@ -29,17 +29,17 @@
     "notes": "Fixes messages showing twice after the phone's history sync, and makes opening the app with a large message history much faster (the cleanup of those copies no longer scans every message again and again).\nAlso in this copy: the Performance log (Settings > Performance log), and group texts from a new group start their own group."
   },
   "messageplus_previous": {
-    "versionCode": 26191107,
-    "versionName": "6.4.5-FR GOLOMBECK (build 190)",
-    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26191107/messageplus-26191107.apk",
-    "at": 1797354428330,
-    "notes": "When this phone auto-deletes old texts to stay fast, those texts now stay on the tablet. Only texts you delete yourself come off the tablet."
-  },
-  "messageplus": {
     "versionCode": 26191124,
     "versionName": "6.4.5-FR GOLOMBECK (build 191)",
     "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26191124/messageplus-26191124.apk",
     "at": 1797355352157,
     "notes": "Deleting old messages is now off: this phone keeps all of your messages. It used to turn itself on. If you want it, there is a switch: Settings > Flip Relay > Apps and Home Screen > Message+ > Delete old messages.\nA sync started from the dashboard can cover just the last few months, or all time."
+  },
+  "messageplus": {
+    "versionCode": 26203463,
+    "versionName": "6.4.5-FR GOLOMBECK (build 192)",
+    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26203463/messageplus-26203463.apk",
+    "at": 1798095969185,
+    "notes": "New: Encryption, in Settings > Flip Relay > Encryption. It stays off until you turn it on.\nWhen it is on, the words of your messages, pictures and voice messages are locked before they go to the cloud, and only the devices you pair can read them. After turning it on, pair each tablet again with a Pairing Code."
   }
 }
