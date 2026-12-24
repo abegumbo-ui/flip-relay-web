@@ -9,6 +9,16 @@ const ENC_CONFIG = "__ENC_CONFIG__";
 // Matches FirebaseStorageClient.java on the phone -- confirmed against the
 // actual project, not the older "<project>.appspot.com" convention.
 const STORAGE_BUCKET = "flip-relay.firebasestorage.app";
+// Encryption (end-to-end) lives in e2e.js, loaded just before this file. If it ever fails to load, this stand-in keeps the page
+// working exactly as before: nothing is locked and nothing is opened.
+const E2E = window.E2E || {
+  LOCKED_NOTE: null, active: () => false, cannotSend: () => false, isToken: () => false, isLockedNote: () => false, shown: (b) => b,
+  markLocked: (m) => m, reopen: async () => 0, init: () => {}, status: () => "Not available in this browser", refresh: async () => {},
+  getKey: async () => "Encryption is not available in this browser.", startPairing: () => {}, pairHash: null, tellNoKey: () => {},
+  srcAttr: (u) => `src="${escapeHtml(u == null ? "" : u)}"`, setSrc: (e, u) => { if (e) e.src = u; return Promise.resolve(); },
+  lazySrc: (e, u) => { if (e) e.src = u; }, audio: (u) => new Audio(u), openTab: (u) => window.open(u, "_blank"),
+  download: (u) => window.open(u, "_blank"), opensFiles: () => false,
+};
 
 const ROOM_KEY = "flip_relay_room";
 // Bumping this suffix invalidates every existing saved cache app-wide, so a
@@ -68,6 +78,15 @@ function loadCache() {
   seenScheduledKeys = new Set(
     messages.filter((m) => m.direction === "scheduled").map((m) => m.id)
   );
+}
+
+// Messages that came in locked (this page had no key yet, or not that key) open once the key is here.
+async function e2eReopen() {
+  const n = await E2E.reopen(messages);
+  if (!n) return;
+  saveCache();
+  renderConversationList();
+  if (currentChatNumber) renderChat(currentChatNumber);
 }
 
 function saveCache() {
@@ -345,9 +364,9 @@ function notifyIncoming(data) {
   if (number && archivedStay.has(number) && archived.has(number)) return; // archived to stay archived: no notification
   if (groupsHidden() && String(data.sender || "").startsWith("gm:")) return; // group texts hidden here
   if (number && mutedSet.has(number)) return; // muted (on any device)
-  const title = data.contactName || number || "New message";
+  const title = (E2E.isToken(data.contactName) ? null : data.contactName) || number || "New message";
   const body = data.imageUrl ? "📷 Picture" : (data.attachmentType === "video" ? "🎥 Video"
-      : data.attachmentType === "vcard" ? "👤 Contact" : (data.body || ""));
+      : data.attachmentType === "vcard" ? "👤 Contact" : E2E.shown(data.body || ""));
   try {
     const n = new Notification(title, { body, tag: "flip-relay-" + number });
     n.onclick = () => { if (window.flipDesktop) window.flipDesktop.show(); window.focus(); if (number) openChat(number); };
@@ -390,6 +409,14 @@ function init() {
   addTabBars();
   setupTabletChrome();
   greetStart();
+  E2E.init({ // encryption: how it reaches the cloud, who this page is, how it tells you things
+    room: () => roomId,
+    url: (room, path) => `${DATABASE_URL}/rooms/${room}/${path}.json?auth=${encodeURIComponent(DATABASE_SECRET)}`,
+    uid: async () => fbUid || await fbSignIn(),
+    name: () => (window.flipDesktop ? "Windows app" : "Web page") + " (" + ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "browser") + ")",
+    notice: (t) => tlToast(t),
+    changed: () => e2eReopen(),
+  });
   const savedRoom = localStorage.getItem(ROOM_KEY);
   if (savedRoom) {
     connectToRoom(savedRoom, false);
@@ -506,13 +533,13 @@ let viewerPendingSingleTapTimer = null;
 
 function openImageViewer(src) {
   resetViewerTransform();
-  el("image-viewer-img").src = src;
+  E2E.setSrc(el("image-viewer-img"), src);
   el("image-viewer-overlay").classList.remove("hidden");
 }
 
 function closeImageViewer() {
   el("image-viewer-overlay").classList.add("hidden");
-  el("image-viewer-img").src = "";
+  E2E.setSrc(el("image-viewer-img"), "");
 }
 
 function resetViewerTransform() {
@@ -1326,8 +1353,26 @@ async function resolvePairing(raw) {
   if (typeof room !== "string" || !room) { pairWhy = "noroom"; return null; }
   try { localStorage.setItem(roomKeyStore(room), p.key); } catch (e) { /* storage blocked */ }
   try { localStorage.removeItem("flip_relay_web_joined_" + room); } catch (e) { /* storage blocked */ }
-  const joined = await joinRoomWeb(room); // joining only works with the right key
+  let joined = await joinRoomWeb(room); // joining only works with the right key
+  // encryption on at the flip: the cloud knows the code only by its one-way hash, and the code itself is the proof for getting the key
+  const hash = E2E.pairHash ? await E2E.pairHash(p.key) : null;
+  let viaHash = false;
+  if (!joined && hash) {
+    try { localStorage.setItem(roomKeyStore(room), hash); } catch (e) { /* storage blocked */ }
+    joined = await joinRoomWeb(room);
+    viaHash = joined;
+    if (!joined) try { localStorage.setItem(roomKeyStore(room), p.key); } catch (e) { /* storage blocked */ }
+  } else if (joined && hash) { // a page that was in the room already gets in with either: the code the flip made says which
+    const v = await rootRead(`rooms/${room}/pairCodes/${hash}`).catch(() => null);
+    viaHash = typeof v === "number" && v > Date.now();
+    if (viaHash) try { localStorage.setItem(roomKeyStore(room), hash); } catch (e) { /* storage blocked */ }
+  }
   if (!joined) pairWhy = "join";
+  if (viaHash) {
+    fetch(`${DATABASE_URL}/rooms/${room}/pairCodes/${hash}.json?auth=${encodeURIComponent(DATABASE_SECRET)}`, { method: "DELETE" }).catch(() => {}); // used up
+    E2E.startPairing(room, p.key);
+    tlToast("Getting the encryption key from the flip phone. Keep the flip on and online.");
+  }
   return joined ? room : null;
 }
 
@@ -1476,6 +1521,7 @@ async function connectToRoom(code, persist) {
     showScreen("conversations");
     renderConversationList();
     startStreams();
+    e2eReopen(); // messages that came in locked open once this page has the key
     // Confirmed live as unwanted: the browser's own "this site wants to
     // send notifications" permission prompt, right after pairing --
     // "I don't want that, I want it to just be there." Not requesting this
@@ -2096,7 +2142,7 @@ function upsertIncoming(key, data) {
   } else {
     inNumber = normalizeNumber(rawSender);
   }
-  messages.push({
+  messages.push(E2E.markLocked({
     id: key,
     direction: "in",
     fromNumber,
@@ -2108,7 +2154,7 @@ function upsertIncoming(key, data) {
     attachmentKind: data.attachmentType || null,
     attachmentName: data.attachmentName || null,
     timestamp: data.timestamp || Date.now(),
-  });
+  }));
   return true;
 }
 
@@ -2161,7 +2207,7 @@ function upsertSent(key, data) {
   const matchedEcho = localIdx !== -1;
   if (matchedEcho) messages.splice(localIdx, 1);
 
-  messages.push({
+  messages.push(E2E.markLocked({
     id: key,
     direction: "out",
     number,
@@ -2175,7 +2221,7 @@ function upsertSent(key, data) {
     pending: !!data.pending,
     failed: !!data.failed,
     timestamp,
-  });
+  }));
   return true;
 }
 // one leaf of a sent record changed (the phone writes pending / failed as separate values): "<key>/failed" = true
@@ -2192,7 +2238,7 @@ function upsertScheduled(key, data) {
   if (!data) return false;
   if (seenScheduledKeys.has(key)) return false;
   seenScheduledKeys.add(key);
-  messages.push({
+  messages.push(E2E.markLocked({
     id: key,
     direction: "scheduled",
     number: normalizeNumber(data.to),
@@ -2205,7 +2251,7 @@ function upsertScheduled(key, data) {
     attachmentUrl: data.attachmentUrl || null,
     attachmentKind: data.attachmentType || null,
     attachmentName: data.attachmentName || null,
-  });
+  }));
   return true;
 }
 
@@ -2287,6 +2333,7 @@ async function onSendClick() {
   if (pendingAttachmentFile) items.push({ file: pendingAttachmentFile, kind: pendingAttachmentKind, name: pendingAttachmentName });
   if (!rawBody && !items.length && !editingScheduled) { startVoiceRecording(); return; } // nothing to send: the round button records a voice message
   if (!currentChatNumber) return;
+  if (E2E.cannotSend()) { E2E.tellNoKey(); return; } // encryption on at the flip and no key here: it would go up unlocked
   if (scheduledAt) { await scheduleAll(rawBody, items); return; } // a time is chosen: it waits for it instead of going now
   stagedAttachments = [];
   draftSent(currentChatNumber, rawBody);
@@ -2596,6 +2643,7 @@ function putReadBy(numbers, ts) {
 let forwardingBody = null;
 
 function startForward(body) {
+  if (E2E.isLockedNote(body)) { tlToast("This message is locked on this page, so it can't be forwarded."); return; }
   forwardingBody = body || "";
   currentChatNumber = null;
   showScreen("conversations");
@@ -3207,7 +3255,7 @@ function openVoicemailPanel() {
       const speeds = [1, 1.5, 2, 0.75];
       if (a instanceof AmrAudio) more.querySelector(".spd").style.display = "none"; // the speed control needs a normal audio file
       more.querySelector(".spd").onclick = (e) => { const i = (speeds.indexOf(a.playbackRate) + 1) % speeds.length; a.playbackRate = speeds[i]; e.currentTarget.textContent = speeds[i].toFixed(speeds[i] === 0.75 ? 2 : 1) + "\u00d7"; };
-      more.querySelector('[data-a="dl"]').onclick = () => { if (v.url) window.open(v.url, "_blank"); };
+      more.querySelector('[data-a="dl"]').onclick = () => { if (v.url) E2E.download(v.url, "Voicemail " + who); };
       more.querySelector('[data-a="share"]').onclick = async () => { try { if (navigator.share) await navigator.share({ title: "Voicemail from " + who, url: v.url }); else { await navigator.clipboard.writeText(v.url); tlToast("Link copied"); } } catch (e) { /* cancelled */ } };
       more.querySelector('[data-a="call"]').onclick = () => { if (n) callNumber(n, who); };
       more.querySelector('[data-a="msg"]').onclick = () => { if (n) { backBtn.click(); openChat(n); } };
@@ -3456,7 +3504,8 @@ function renderDeletedThread() {
 
   for (const item of items) {
     const id = item.path + "|" + item.key;
-    const preview = item.data.imageUrl ? "📷 Picture" + (item.data.body ? ": " + item.data.body : "") : (item.data.body || "");
+    const tb = E2E.shown(item.data.body || "");
+    const preview = item.data.imageUrl ? "📷 Picture" + (tb ? ": " + tb : "") : tb;
     const row = document.createElement("div");
     row.className = "deleted-item";
     row.innerHTML = `
@@ -4040,7 +4089,7 @@ async function draftSync(force) {
       const b = await fetch(roomUrl("drafts/phone"));
       if (!b.ok) return;
       const phones = (await b.json()) || {}, next = {};
-      for (const [k, d] of Object.entries(phones)) if (d && d.t && d.t.trim()) next[k] = d;
+      for (const [k, d] of Object.entries(phones)) if (d && d.t && d.t.trim() && !E2E.isToken(d.t)) next[k] = d;
       if (JSON.stringify(next) !== JSON.stringify(phoneDrafts)) {
         phoneDrafts = next;
         renderConversationList();
@@ -4058,11 +4107,11 @@ async function draftSync(force) {
     const tabs = (await a.json()) || {}, phones = (await b.json()) || {};
     draftLastSync = Date.now();
     const all = draftAll();
-    for (const [k, d] of Object.entries(tabs)) { if (d && !(all[k] && all[k].dirty) && (!all[k] || (d.at || 0) > (all[k].at || 0))) all[k] = { n: d.n, t: d.t || "", at: d.at || 0 }; }
+    for (const [k, d] of Object.entries(tabs)) { if (d && !E2E.isToken(d.t) && !(all[k] && all[k].dirty) && (!all[k] || (d.at || 0) > (all[k].at || 0))) all[k] = { n: d.n, t: d.t || "", at: d.at || 0 }; }
     for (const k of Object.keys(all)) if (!tabs[k] && !all[k].dirty) delete all[k]; // sent or cleared on another device
     draftSave(all);
     phoneDrafts = {};
-    for (const [k, d] of Object.entries(phones)) if (d && d.t && d.t.trim()) phoneDrafts[k] = d;
+    for (const [k, d] of Object.entries(phones)) if (d && d.t && d.t.trim() && !E2E.isToken(d.t)) phoneDrafts[k] = d;
     renderConversationList();
     if (currentChatNumber) {
       renderPhoneDraft(currentChatNumber);
@@ -4744,7 +4793,7 @@ function renderChat(number) {
         ? "⏰ Scheduled for " + formatTime(m.sendAt)
         : formatTime(m.timestamp) + deliveryStatus;
     const imageHtml = m.imageUrl
-        ? `<img class="bubble-image" src="${escapeHtml(m.imageUrl)}" alt="Picture" />`
+        ? `<img class="bubble-image" ${E2E.srcAttr(m.imageUrl)} alt="Picture" />`
         : "";
     // A video plays inline with the browser's own controls, same as a
     // picture renders inline -- a contact card has no in-page "player"
@@ -4752,7 +4801,7 @@ function renderChat(number) {
     const isVoice = !m.imageUrl && m.attachmentUrl && (m.attachmentKind === "audio" || m.attachmentType === "audio");
     const attachmentHtml = isVoice ? tlVoiceHtml(isOut) : (!m.imageUrl && m.attachmentUrl && m.attachmentKind)
         ? (m.attachmentKind === "video"
-            ? `<video class="bubble-video" src="${escapeHtml(m.attachmentUrl)}" controls preload="metadata"></video>`
+            ? `<video class="bubble-video" ${E2E.srcAttr(m.attachmentUrl)} controls preload="metadata"></video>`
             : `<a class="bubble-attachment" href="${escapeHtml(m.attachmentUrl)}" target="_blank" rel="noopener">👤 ${escapeHtml(m.attachmentName || "Open contact")}</a>`)
         : "";
     const shownBody = isVoice && /^\s*(🎵\s*)?Audio\s*$/.test(m.body || "") ? "" : m.body;
@@ -5537,6 +5586,20 @@ function tlSettingsBack() {
 }
 function vmTabShown() { try { return localStorage.getItem("flip_relay_web_vm_tab") !== "0"; } catch (e) { return true; } }
 function callsTabShown() { try { return localStorage.getItem("flip_relay_web_calls_tab") !== "0"; } catch (e) { return true; } }
+// Settings > Flip phone > Encryption: what this page has, and getting the key from the flip phone with a new Pairing Code
+async function openEncryptionPanel(redraw) {
+  await gmNotice(E2E.status(), "Encryption", [
+    ["Get the key", async () => {
+      const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows. Encryption has to be on at the flip (Settings > Flip Relay > Encryption).", "", "Get the encryption key", { positive: "Get the key" });
+      if (code == null || !code.trim()) return;
+      const err = await E2E.getKey(code);
+      if (err) gmNotice(err, "Encryption");
+      else tlToast("Getting the key from the flip phone. Keep the flip on and online.");
+      if (redraw) redraw();
+    }],
+    ["Check now", async () => { await E2E.refresh(); if (redraw) redraw(); gmNotice(E2E.status(), "Encryption"); }],
+  ]);
+}
 function tlRowsFor(key) {
   const redraw = () => openSettingsSection(key);
   const sw = (title, sub, icon, get, set) => tlRow({ title, sub, icon, switchOn: get(), onclick: () => { set(!get()); redraw(); } });
@@ -5640,6 +5703,7 @@ function tlRowsFor(key) {
         tlRow({ icon: "phone", title: "Flip phone settings", sub: "The flip's Settings > Flip Relay list: select one and it opens on the flip", onclick: openFlipSettingsPanel }),
         tlRow({ icon: "phone", title: "Flip phone buttons", sub: "Which home-screen buttons open Message+, one switch each, and troubleshooting", onclick: openPhoneButtons }),
         tlRow({ icon: "voicemail", title: "Voicemail", sub: "Play, delete, check for new voicemail", onclick: openVoicemailPanel }),
+        tlRow({ icon: "lock", title: "Encryption", sub: E2E.status(), onclick: () => openEncryptionPanel(redraw) }),
       ];
     }
     case "help": return [
@@ -6026,8 +6090,8 @@ function toggleChatSearch() {
       const h = document.createElement("div"); h.className = "tl-gal-h"; h.textContent = title; g.appendChild(h);
       const b = document.createElement("div"); b.className = key === "phones" ? "tl-gal-list" : "tl-gal"; g.appendChild(b); fill(b);
     };
-    if (images.length) sec("images", "Images", (b) => { for (const m of images.slice().reverse()) { const i = document.createElement("img"); i.loading = "lazy"; i.src = m.imageUrl; i.onclick = () => window.open(m.imageUrl, "_blank"); b.appendChild(i); } });
-    if (videos.length) sec("videos", "Videos", (b) => { for (const m of videos.slice().reverse()) { const v = document.createElement("div"); v.className = "tl-gal-v"; v.innerHTML = svgIcon("play"); v.onclick = () => window.open(m.attachmentUrl, "_blank"); b.appendChild(v); } });
+    if (images.length) sec("images", "Images", (b) => { for (const m of images.slice().reverse()) { const i = document.createElement("img"); i.loading = "lazy"; E2E.lazySrc(i, m.imageUrl); i.onclick = () => E2E.openTab(m.imageUrl); b.appendChild(i); } });
+    if (videos.length) sec("videos", "Videos", (b) => { for (const m of videos.slice().reverse()) { const v = document.createElement("div"); v.className = "tl-gal-v"; v.innerHTML = svgIcon("play"); v.onclick = () => E2E.openTab(m.attachmentUrl); b.appendChild(v); } });
     if (phones.length) sec("phones", "Phone numbers", (b) => { for (const n of phones) b.appendChild(tlRow({ icon: "phone", title: n })); });
   };
   const chips = s.querySelector(".chips");
@@ -6589,7 +6653,7 @@ class AmrAudio extends EventTarget {
   play() { return this._load().then(() => { this.el.playbackRate = this._rate; return this.el.play(); }); }
   pause() { if (this.el) this.el.pause(); }
 }
-function makeAudio(url) { return isAmrUrl(url) ? new AmrAudio(url) : new Audio(url); }
+function makeAudio(url) { return isAmrUrl(url) ? new AmrAudio(url) : E2E.audio(url); }
 
 // ---------- recording a voice message (AMR, the same as the tablet's) ----------
 // Hold the round button, talk, let go: the recording is attached. (A plain click starts it and shows Cancel / Attach instead.)
