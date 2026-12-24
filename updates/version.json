@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "d4d14e768980a73621bc4c1e188f4439793df503",
-    "publishedAt": "2026-12-24T07:01:38Z",
-    "build": 743,
-    "notes": "Encryption: once it is turned on at the flip phone (Settings > Flip Relay > Encryption), your messages, pictures and voice messages are locked in the cloud, and only the devices you pair can read them.\nAfter it is turned on, pair this tablet again with a Pairing Code from the flip to get the key. Until then, new messages show as locked and nothing is sent from this tablet.\nSettings > Encryption shows whether this tablet has the key.",
-    "apkSha256": "4962ba852290da3879808308391d71c4a04ed9ee5c21df2fdad3257bd618dffa"
+    "sha": "71f272415b36c20ed69ce0e85dd9f35c460c1735",
+    "publishedAt": "2026-12-24T07:13:28Z",
+    "build": 744,
+    "notes": "Encryption: once it is turned on at the flip phone (Settings > Flip Relay > Encryption), your messages, pictures and voice messages are locked in the cloud, and only the devices you pair can read them.\nTo read them on this tablet: Settings > Encryption > Get the key, then scan or type a new Pairing Code from the flip. Nothing on this tablet is erased.\nUntil then, new messages show as locked and nothing is sent from this tablet.",
+    "apkSha256": "706b92e2d04f1a932c6c1654019d00c7060869fd1042277069ab4cf22f1a6fc9"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
