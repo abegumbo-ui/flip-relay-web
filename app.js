@@ -5602,6 +5602,7 @@ function tlSettingsBack() {
 }
 function vmTabShown() { try { return localStorage.getItem("flip_relay_web_vm_tab") !== "0"; } catch (e) { return true; } }
 function callsTabShown() { try { return localStorage.getItem("flip_relay_web_calls_tab") !== "0"; } catch (e) { return true; } }
+const WINDOWS_APP = "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/desktop-1.3.0/Message-Plus-Setup-1.3.0.exe";
 // Settings > Flip phone > Encryption: what this page has (the key comes from the flip phone by itself). Only when the flip waits for
 // its owner's OK, or said no, is a Pairing Code from the flip offered as another way to get it.
 async function openEncryptionPanel(redraw) {
@@ -5732,8 +5733,8 @@ function tlRowsFor(key) {
     case "help": return [
       tlRow({ icon: "restart", title: "Restart the app", sub: "Reloads the page, if something does not update", onclick: () => location.reload() }),
       tlRow({ icon: "info", title: "Crash log", sub: "Flip phone and tablets: why one closed by itself, if it ever did", onclick: openCrashLog }),
-      ...(window.flipDesktop ? (window.flipDesktop.version && parseFloat(window.flipDesktop.version) >= 1.2 ? [] : [tlRow({ icon: "update", title: "Update the Windows app", sub: "A newer Message+ for Windows is out: the Call list only offers the apps this computer really has. Download and run it, it replaces this one", onclick: () => window.open("https://github.com/avrohomgolo-coder/flip-relay-web/releases/latest", "_blank") })])
-        : [tlRow({ icon: "tablet", title: "Desktop app for Windows", sub: "Its own window, starts with Windows, and notifications even with the window closed", onclick: () => window.open("https://github.com/avrohomgolo-coder/flip-relay-web/releases/latest", "_blank") })]),
+      ...(window.flipDesktop ? (window.flipDesktop.version && parseFloat(window.flipDesktop.version) >= 1.3 ? [] : [tlRow({ icon: "update", title: "Update the Windows app", sub: "A newer Message+ for Windows is out, with the current browser engine and its security fixes. Download and run it: it replaces this one and keeps your messages and settings", onclick: () => window.open(WINDOWS_APP, "_blank") })])
+        : [tlRow({ icon: "tablet", title: "Desktop app for Windows", sub: "Its own window, starts with Windows, and notifications even with the window closed", onclick: () => window.open(WINDOWS_APP, "_blank") })]),
       tlRow({ icon: "update", title: "Version", sub: "The web app is always the newest version; it updates by itself when it reloads" }),
     ];
   }

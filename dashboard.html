@@ -2033,7 +2033,7 @@ async function screenPin() {
   g.add(box);
   box.querySelector("#save-pin").onclick = async () => {
     const p = box.querySelector("#new-pin").value;
-    if (p.length < 4) { box.querySelector("#pin-msg").textContent = "At least 4 characters."; return; }
+    if (p.length < 6) { box.querySelector("#pin-msg").textContent = "At least 6 characters."; return; }
     await lockUp(cfg, p); pinInUse = p; box.querySelector("#new-pin").value = ""; box.querySelector("#pin-msg").textContent = "PIN changed." + (bio ? " Fingerprint unlock was switched off; it is offered again next time you sign in with the PIN." : ""); if (bio) { try { bio.forget(); localStorage.removeItem("bio_declined"); } catch (e) { } }
   };
   root.appendChild(g);
@@ -2053,7 +2053,7 @@ async function open() { show("app"); stack.length = 0; stack.push({ name: "home"
 
 $("s-go").onclick = async () => {
   const url = $("s-url").value.trim(), secret = $("s-secret").value.trim(), pin = $("s-pin").value;
-  if (!url || !secret || pin.length < 4) { $("s-err").textContent = "Fill in all three; the PIN needs at least 4 characters."; return; }
+  if (!url || !secret || pin.length < 6) { $("s-err").textContent = "Fill in all three; the PIN needs at least 6 characters."; return; }
   cfg = { url, secret };
   try {
     const found = await db("GET", "registry", undefined, "&shallow=true");
@@ -2064,9 +2064,21 @@ $("s-go").onclick = async () => {
   $("s-secret").value = "";
   open(); offerBio(pin);
 };
+// after 5 wrong PINs: a 30-second wait, then twice as long after each further one, up to an hour (kept on this device, also after a reload)
+const TRIES = "dash_pin_tries";
+function pinTries() { try { return JSON.parse(localStorage.getItem(TRIES)) || { n: 0, until: 0 }; } catch (e) { return { n: 0, until: 0 }; } }
+function pinWait() { // seconds until the next try
+  const x = pinTries(), now = Date.now();
+  if (x.until - now > 3600000) { x.until = now + 3600000; localStorage.setItem(TRIES, JSON.stringify(x)); } // the clock was changed
+  return Math.max(0, Math.ceil((x.until - now) / 1000));
+}
+function pinWrong() { const n = pinTries().n + 1; localStorage.setItem(TRIES, JSON.stringify({ n, until: n >= 5 ? Date.now() + Math.min(3600000, 30000 * 2 ** (n - 5)) : 0 })); }
+const pinWaitLine = (s) => `Too many wrong PINs. Try again in ${s < 90 ? s + " seconds" : Math.ceil(s / 60) + " minutes"}.`;
 $("l-go").onclick = async () => {
-  try { cfg = await unlock($("l-pin").value); pinInUse = $("l-pin").value; const used = pinInUse; $("l-pin").value = ""; $("l-err").textContent = ""; open(); offerBio(used); }
-  catch (e) { $("l-err").textContent = "Wrong PIN."; }
+  const wait = pinWait();
+  if (wait) { $("l-err").textContent = pinWaitLine(wait); return; }
+  try { cfg = await unlock($("l-pin").value); localStorage.removeItem(TRIES); pinInUse = $("l-pin").value; const used = pinInUse; $("l-pin").value = ""; $("l-err").textContent = ""; open(); offerBio(used); }
+  catch (e) { pinWrong(); const left = pinWait(); $("l-err").textContent = left ? pinWaitLine(left) : "Wrong PIN."; }
 };
 $("l-forgot").onclick = () => {
   if (!confirm("Clear the saved Firebase secret from this device and set the dashboard up again? Your messages and rooms are not touched.")) return;

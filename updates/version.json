@@ -29,17 +29,17 @@
     "notes": "Fixes messages showing twice after the phone's history sync, and makes opening the app with a large message history much faster (the cleanup of those copies no longer scans every message again and again).\nAlso in this copy: the Performance log (Settings > Performance log), and group texts from a new group start their own group."
   },
   "messageplus_previous": {
-    "versionCode": 26204068,
-    "versionName": "6.4.5-FR GOLOMBECK (build 193)",
-    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26204068/messageplus-26204068.apk",
-    "at": 1798132006890,
-    "notes": "Encryption: every Pairing Code now also gives the new device the encryption key, and tablets that are already paired get it by themselves. There's nothing extra to press.\nEncryption stays off until it's switched on from the dashboard. Then it turns on by itself once every tablet and web page is updated and has the key."
-  },
-  "messageplus": {
     "versionCode": 26204613,
     "versionName": "6.4.5-FR GOLOMBECK (build 194)",
     "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26204613/messageplus-26204613.apk",
     "at": 1798164866450,
     "notes": "• A tablet or web page you remove now stays out until you pair it again with a new Pairing Code.\n• While encryption is on, this phone sends only what a device that has the key asked for. That is one tiny check for each text.\n• The files of a history sync now have names nobody can guess. Run one sync (messages only is enough) to replace the old files.\n• Small safety fixes in updates and in the activity log."
+  },
+  "messageplus": {
+    "versionCode": 26204645,
+    "versionName": "6.4.5-FR GOLOMBECK (build 195)",
+    "url": "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/messageplus-26204645/messageplus-26204645.apk",
+    "at": 1798166792657,
+    "notes": "• Signing in to voicemail on a tablet: the 6-digit PIN now works only on a tablet that has this room's encryption key, so nobody can get in by trying PINs. The tablet needs its newest update for this.\n• Approved chats only: after 5 wrong codes there is a wait, and it gets longer with each further wrong one."
   }
 }
