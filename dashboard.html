@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="script-src-attr 'none'; object-src 'none'; base-uri 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Message+ dashboard</title>
 <link rel="manifest" href="/flip-relay-web/dashboard.webmanifest" />
@@ -1297,8 +1298,8 @@ async function screenRoom({ room, label }) {
       MOMENTS.map(([k, label, def]) => `<label style="display:grid;gap:4px"><span class="meta">${label}</span><input data-when="${k}" type="text" value="${esc(k in have ? have[k] : def)}"></label>`).join("") +
       `<span class="meta">{name} becomes the name above.</span>` +
       `<label style="display:grid;gap:4px"><span class="meta"><b>Your own message</b> (shows first, before the usual one. Leave empty for none)</span><input id="g-now" type="text" placeholder="For example: Mazel tov, Abe!" value="${esc(saved.now || "")}"></label>` +
-      `<div id="g-nowopts" style="display:grid;gap:12px"><label style="display:grid;gap:4px"><span class="meta">How long should it stay on the screen? (seconds)</span><input id="g-nows" type="number" min="1" max="30" step="0.5" value="${saved.nowSeconds != null ? saved.nowSeconds : 3}"></label>` +
-      `<label style="display:grid;gap:4px"><span class="meta">How many times should it show? (each time you open the app)</span><input id="g-nowt" type="number" min="1" max="100" step="1" value="${saved.nowTimes != null ? saved.nowTimes : 5}"></label></div>`;
+      `<div id="g-nowopts" style="display:grid;gap:12px"><label style="display:grid;gap:4px"><span class="meta">How long should it stay on the screen? (seconds)</span><input id="g-nows" type="number" min="1" max="30" step="0.5" value="${Number(saved.nowSeconds) || 3}"></label>` +
+      `<label style="display:grid;gap:4px"><span class="meta">How many times should it show? (each time you open the app)</span><input id="g-nowt" type="number" min="1" max="100" step="1" value="${Number(saved.nowTimes) || 5}"></label></div>`;
     const q = (id) => box.querySelector(id);
     const swatches = q("#g-colors");
     const paint = () => {

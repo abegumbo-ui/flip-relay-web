@@ -1355,19 +1355,23 @@ async function resolvePairing(raw) {
   if (typeof room !== "string" || !room) { pairWhy = "noroom"; return null; }
   try { localStorage.setItem(roomKeyStore(room), p.key); } catch (e) { /* storage blocked */ }
   try { localStorage.removeItem("flip_relay_web_joined_" + room); } catch (e) { /* storage blocked */ }
-  let joined = await joinRoomWeb(room); // joining only works with the right key
-  // encryption on at the flip: the cloud knows the code only by its one-way hash, and the code itself is the proof for getting the key
+  // the flip files its codes under their one-way hash, so that is tried first and the code itself is not sent; a code made on the
+  // dashboard is filed as it is. Joining only works with the right one.
   const hash = E2E.pairHash ? await E2E.pairHash(p.key) : null;
-  let viaHash = false;
-  if (!joined && hash) {
+  const wasIn = joinedThisLoad.has(room);
+  let joined = false, viaHash = false;
+  if (hash) {
     try { localStorage.setItem(roomKeyStore(room), hash); } catch (e) { /* storage blocked */ }
     joined = await joinRoomWeb(room);
-    viaHash = joined;
-    if (!joined) try { localStorage.setItem(roomKeyStore(room), p.key); } catch (e) { /* storage blocked */ }
-  } else if (joined && hash) { // a page that was in the room already gets in with either: the code the flip made says which
-    const v = await rootRead(`rooms/${room}/pairCodes/${hash}`).catch(() => null);
-    viaHash = typeof v === "number" && v > Date.now();
-    if (viaHash) try { localStorage.setItem(roomKeyStore(room), hash); } catch (e) { /* storage blocked */ }
+    if (joined) { // a page that was in the room already gets in with anything: the code the flip made says whether this is it
+      const v = await rootRead(`rooms/${room}/pairCodes/${hash}`).catch(() => undefined);
+      viaHash = v === undefined ? !wasIn : typeof v === "number" && v > Date.now(); // no answer: a page that was not in the room got in with it
+    }
+  }
+  if (!viaHash) {
+    try { localStorage.setItem(roomKeyStore(room), p.key); } catch (e) { /* storage blocked */ }
+    if (!wasIn) joinedThisLoad.delete(room);
+    joined = await joinRoomWeb(room);
   }
   if (!joined) pairWhy = "join";
   if (viaHash) {
@@ -4521,7 +4525,7 @@ function renderConversationList() {
       ${selected ? `<div class="tl-check">${svgIcon("check", 28)}</div>` : gmAvatarHtml(number)}
       <div class="conversation-item-body">
         <div class="tl-row-top"><div class="name">${pinHtml}${unread ? '<span class="unread-dot">●</span>' : ""}${escapeHtml(displayName(number))}</div>${muteHtml}<div class="time${hasDraft ? " draft" : ""}">${hasDraft ? "Draft" : formatGm(last.timestamp)}</div></div>
-        <div class="preview${hasDraft && !locked ? " draft" : ""}">${locked ? "Locked chat" : draftPrefix + escapeHtml(preview)}</div>${hasDraft && myDraft && flipDraft && !locked ? `<div class="preview draft">Flip phone: ${escapeHtml(flipDraft.t.replace(/\n/g, " "))}</div>` : ""}
+        <div class="preview${hasDraft && !locked ? " draft" : ""}">${locked ? "Locked chat" : escapeHtml(draftPrefix) + escapeHtml(preview)}</div>${hasDraft && myDraft && flipDraft && !locked ? `<div class="preview draft">Flip phone: ${escapeHtml(flipDraft.t.replace(/\n/g, " "))}</div>` : ""}
       </div>
       ${unread && unreadCount > 0 ? `<div class="unread-badge">${unreadCount > 999 ? "999+" : unreadCount}</div>` : ""}
     `;
@@ -4803,7 +4807,7 @@ function renderChat(number) {
     const attachmentHtml = isVoice ? tlVoiceHtml(isOut) : (!m.imageUrl && m.attachmentUrl && m.attachmentKind)
         ? (m.attachmentKind === "video"
             ? `<video class="bubble-video" ${E2E.srcAttr(m.attachmentUrl)} controls preload="metadata"></video>`
-            : `<a class="bubble-attachment" href="${escapeHtml(m.attachmentUrl)}" target="_blank" rel="noopener">👤 ${escapeHtml(m.attachmentName || "Open contact")}</a>`)
+            : `<a class="bubble-attachment" href="${safeFileUrl(m.attachmentUrl)}" target="_blank" rel="noopener">👤 ${escapeHtml(m.attachmentName || "Open contact")}</a>`)
         : "";
     const shownBody = isVoice && /^\s*(🎵\s*)?Audio\s*$/.test(m.body || "") ? "" : m.body;
     let bodyHtml = shownBody ? escapeHtml(shownBody) : "";
@@ -4891,6 +4895,12 @@ function formatTime(ts) {
     : d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+/** An attachment's address for a link: only our own file storage (or a file just picked on this page), with quotes escaped. */
+function safeFileUrl(u) {
+  const s = String(u == null ? "" : u);
+  if (!/^(https:\/\/firebasestorage\.googleapis\.com\/|blob:)/.test(s)) return "#";
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;");
+}
 function escapeHtml(s) {
   const div = document.createElement("div");
   div.textContent = s == null ? "" : String(s);
