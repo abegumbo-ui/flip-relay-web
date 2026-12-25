@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "29fa4b123d7647d8df2ce9b70270e3a3c8257723",
-    "publishedAt": "2026-12-24T17:25:37Z",
-    "build": 747,
-    "notes": "Encryption: if the flip phone is ever reset and gets a new key, this tablet now tells you and asks for a new Pairing Code, instead of quietly not sending.",
-    "apkSha256": "8d931fbc4236bfb2da93f6cb5f62210ce2d79a889702498f2f9f01d46cfe28e0"
+    "sha": "c20151e4ea94e971bde3c8d1684e3fb51847597e",
+    "publishedAt": "2026-12-25T02:11:49Z",
+    "build": 748,
+    "notes": "• Safer sending: while encryption is on, the flip phone sends only what a device with the key asked it to send.\n• If this tablet is taken off the flip phone's list, it now says so and how to pair it again. Nothing saved on it is lost.\n• Small safety fixes in pairing, backups, voicemail files and updates.",
+    "apkSha256": "c089f19a890753b0ec8c15298364dba18a555723946375273784f8f7823337f1"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
