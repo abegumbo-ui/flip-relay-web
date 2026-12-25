@@ -235,6 +235,16 @@
     return new Uint8Array(await subtle.sign("HMAC", k, enc.encode(msg)));
   }
   async function mac(keyBytes, msg) { return b64u(await hmac(keyBytes, msg)); }
+  /** What a device vouches for when it asks the flip phone to send something: who gets it, the words, the file and when (E2eCrypto.outMessage). */
+  function outMessage(to, body, imageUrl, attachmentType, attachmentUrl, sendAt) {
+    let s = "out1";
+    for (const x of [to, body, imageUrl, attachmentType, attachmentUrl, String(Math.round(Number(sendAt) || 0))]) { const v = x == null ? "" : String(x); s += "|" + v.length + ":" + v; }
+    return s;
+  }
+  async function outProof(r, msg) {
+    const key = r && r.keys.get(r.cur);
+    return key ? r.cur + ":" + await mac(await hmac(key, "fr-out1"), msg) : null;
+  }
   async function macOk(keyBytes, msg, m) {
     const want = await hmac(keyBytes, msg), got = unb64u(m);
     if (!got || got.length !== want.length) return false;
@@ -272,7 +282,7 @@
 
   const E2E = {
     TOKEN, LOCKED_NOTE, b64u, unb64u, hex, parseRing, sealing, isToken, sealText, openText, isSealedFile, sealFile, openFile,
-    sealField, newWords, sealJsonText, openJsonText, normCode, pairHash, pairMacKey, reqMessage, boxMessage, mac, macOk, newKeyPair,
+    sealField, newWords, sealJsonText, openJsonText, normCode, pairHash, pairMacKey, reqMessage, boxMessage, mac, macOk, outMessage, outProof, newKeyPair,
     deviceKey, boxSeal, boxOpen,
   };
   G.E2E = E2E;
@@ -304,7 +314,17 @@
   function engaged(s) { return !!(s.mustLock || (s.ring && (s.on || s.ever || s.ring.on))); }
   E2E.active = () => engaged(state());
   /** The flip has encryption on and this page has no key: nothing may be sent from here (it would go up unlocked). */
-  E2E.cannotSend = () => { const s = state(); return !s.ring && s.mustLock; };
+  E2E.cannotSend = () => { const s = state(); return E2E.takenOff() || (!s.ring && s.mustLock); };
+  /** This page was removed (on the flip phone or the dashboard): it gets nothing until it is paired again. */
+  E2E.takenOff = () => { const room = curRoom(); return !!room && st().outRoom === room; };
+  E2E.setTakenOff = (room, out) => { const s = st(); if (!!out === (s.outRoom === room)) return; if (out) s.outRoom = room; else delete s.outRoom; put(s); };
+  /** A message this page asks the flip phone to send, with the proof that this page has the key (made whenever it has one, also while encryption is off). */
+  E2E.signOut = async (o) => {
+    try {
+      const p = await outProof(state().ring, outMessage(o.to, o.body, o.imageUrl, o.attachmentType, o.attachmentUrl, o.sendAt));
+      return p ? Object.assign({}, o, { p }) : o;
+    } catch (e) { return o; }
+  };
   E2E.shown = (body) => (isToken(body) ? LOCKED_NOTE : body);
   /** A message this page could not open: the locked words are kept (to open once the key is here), a plain note is shown meanwhile. */
   E2E.markLocked = (m) => {
@@ -334,6 +354,7 @@
   E2E.status = () => {
     const room = curRoom();
     if (!room) return "Not connected to a flip phone";
+    if (E2E.takenOff()) return "This page was taken off the flip phone's list, so it gets no messages. Use a new Pairing Code from the flip to pair it again (button below).";
     if (pairing || st().pendCode) return pairProblem || "Getting the key from the flip phone... (the flip must be on and online)";
     const s = state();
     if (!s.ring) {
@@ -346,7 +367,7 @@
     return s.on ? "On. Words, pictures and voice messages are locked, and this page has the key." : "Off. This page already has the key, so it is ready when encryption turns on.";
   };
   /** The flip phone holds this page's request for its owner's OK, or said no: a Pairing Code from the flip also gives the key. */
-  E2E.needsCode = () => { const s = state(); const ask = st().askState || ""; return ask === NEW_FLIP || (!s.ring && (ask === "held" || ask === "denied")); };
+  E2E.needsCode = () => { const s = state(); const ask = st().askState || ""; return E2E.takenOff() || ask === NEW_FLIP || (!s.ring && (ask === "held" || ask === "denied")); };
 
   const NO_KEY = "Not sent yet: this page is still getting the key from the flip phone. Try again in a minute.";
   const NEW_FLIP = "newflip"; // askState when the flip's box comes from another flip key than the one this page paired with (the flip was reset)
@@ -358,6 +379,7 @@
   }
   E2E.tellNoKey = () => refused(noKey());
   function noKey() {
+    if (E2E.takenOff()) return "Not sent: this page was taken off the flip phone's list. Pair it again in Settings > Flip phone > Encryption.";
     return st().askState === NEW_FLIP ? "Not sent: the flip phone was reset and has a new key. Get it in Settings > Flip phone > Encryption > Use a code from the flip." : NO_KEY;
   }
 

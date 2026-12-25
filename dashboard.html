@@ -275,8 +275,57 @@ const QR = (() => {
 })();
 if (typeof module !== "undefined") module.exports = QR;
 
+/*RULES*/
 const OWNER_RULE = "auth != null && auth.uid === root.child('admin/ownerUid').val()"; // the dashboard's own owner sign-in may read and change everything
-const RULES_CURRENT = {"rules": {".read": OWNER_RULE, ".write": OWNER_RULE, "rooms": {"$roomId": {".read": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && (!root.child('admin/minBuild').exists() || data.child('builds/' + auth.uid + '/b').val() >= root.child('admin/minBuild/' + data.child('builds/' + auth.uid + '/k').val()).val())", ".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && (!root.child('admin/minBuild').exists() || data.child('builds/' + auth.uid + '/b').val() >= root.child('admin/minBuild/' + data.child('builds/' + auth.uid + '/k').val()).val())", "builds": {"$uid": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && auth.uid === $uid && newData.child('k').isString() && newData.child('b').isNumber()"}}, "notices": {".read": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "noticeImages": {".read": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "noticeSeen": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "phoneNotice": {".read": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "members": {"$uid": {".write": "auth != null && auth.uid === $uid && (newData.val() === root.child('roomKeys/' + $roomId).val() || (newData.isString() && root.child('rooms/' + $roomId + '/pairCodes/' + newData.val()).val() > now))"}}, "messages": {"incoming": {".indexOn": ["timestamp"]}, "sent": {".indexOn": ["timestamp"]}}, "deletedMessages": {"incoming": {".indexOn": ["deletedAt"]}, "sent": {".indexOn": ["deletedAt"]}}}}, "roomKeys": {"$roomId": {".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 16"}}, "keyIndex": {"$fingerprint": {".read": "auth != null", ".write": "auth != null && !data.exists() && newData.isString()"}}, "updates": {".read": "auth != null"}, "registry": {"$roomId": {".read": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()", "approved": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists() && newData.val() === false"}, "requireTabletApproval": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists()"}, "createdAt": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "lastSeen": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "model": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "phoneNumber": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "app": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "tablets": {"$deviceId": {"approved": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists() && newData.val() === !(root.child('registry/' + $roomId + '/requireTabletApproval').val() === true)"}, "name": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "model": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "app": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "firstSeen": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}, "lastSeen": {".write": "auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}}}}}, "pairAlias": {"$id": {".read": "auth != null && data.child('exp').val() > now"}}}};
+const RULES_CURRENT = (() => {
+  const MEMBER = "root.child('rooms/' + $roomId + '/members/' + auth.uid)", KEY = "root.child('roomKeys/' + $roomId)", PROOF = "root.child('joinProof/' + $roomId + '/' + auth.uid)";
+  const IN = `auth != null && ${MEMBER}.exists()`; // on the room's guest list
+  const BUILD = "(!root.child('admin/minBuild').exists() || data.child('builds/' + auth.uid + '/b').val() >= root.child('admin/minBuild/' + data.child('builds/' + auth.uid + '/k').val()).val())";
+  // the owner approved the room (a phone blocked "until it updates" checks that by itself) and did not block this device
+  const OPEN = "(root.child('registry/' + $roomId + '/approved').val() === true || root.child('registry/' + $roomId + '/blockUntilBuild').exists())";
+  const FREE = "!root.child('registry/' + $roomId + '/blocked/' + auth.uid).exists()";
+  // the flip phone: it showed the room's key in joinProof (which no device can read), or joined with it (older builds), or the owner says so
+  const PHONE = `((${KEY}.exists() && (${PROOF}.val() === ${KEY}.val() || ${MEMBER}.val() === ${KEY}.val())) || root.child('registry/' + $roomId + '/phones/' + auth.uid).val() === true)`;
+  const CODE = "(newData.isString() && root.child('rooms/' + $roomId + '/pairCodes/' + newData.val()).val() > now)"; // a one-time code that still works
+  const PHONECODE = (v) => `root.child('admin/phoneCodes/' + $roomId + '/' + ${v}).val() > now`; // a code the dashboard made for a new flip phone
+  const PROVED = `(${PROOF}.exists() && (${PROOF}.val() === ${KEY}.val() || ${PHONECODE(PROOF + ".val()")}))`;
+  const JOIN = `((${KEY}.exists() && newData.val() === ${KEY}.val()) || (newData.val() === 'phone' && ${PROVED}) || ${CODE})`;
+  const OWN = "auth.uid === $uid", ownOrSame = `(${OWN} || newData.val() === data.val())`;
+  const w = (rule) => ({ ".write": rule }), v = (rule) => ({ ".validate": rule }), r = (rule) => ({ ".read": rule });
+  return { rules: {
+    ".read": OWNER_RULE, ".write": OWNER_RULE,
+    rooms: { $roomId: {
+      ".read": `${IN} && ${BUILD} && ${OPEN} && ${FREE}`,
+      ".write": `${IN} && ${BUILD} && ${OPEN} && ${FREE}`,
+      builds: { $uid: { ".write": `${IN} && ${OWN} && newData.child('k').isString() && newData.child('b').isNumber()`, ".validate": OWN } },
+      notices: r(IN), noticeImages: r(IN), noticeSeen: w(IN), phoneNotice: r(IN),
+      members: { $uid: { ".write": `auth != null && ${OWN} && ${FREE} && ${JOIN}`, ".validate": `${OWN} && (newData.val() === data.val() || ${JOIN})` } },
+      pairCodes: { $code: v(`newData.isNumber() && newData.val() <= now + 86400000 && ((${OWNER_RULE}) || ${PHONE})`) },
+      e2e: {
+        req: { $uid: { pub: v(ownOrSame), mac: v(ownOrSame), name: v(ownOrSame), dev: v(ownOrSame) } },
+        box: { $uid: v(PHONE) }, has: { $uid: v(OWN) }, state: v(PHONE), status: v(PHONE),
+      },
+      messages: { incoming: { ".indexOn": ["timestamp"] }, sent: { ".indexOn": ["timestamp"] } },
+      deletedMessages: { incoming: { ".indexOn": ["deletedAt"] }, sent: { ".indexOn": ["deletedAt"] } },
+    } },
+    // the room's key: made once by its flip phone, and changed only by the flip phone that has just shown it knows the one in place
+    roomKeys: { $roomId: w(`auth != null && newData.isString() && newData.val().length === 16 && (!data.exists() || (${IN} && ${PROVED}))`) },
+    joinProof: { $roomId: { $uid: w(`auth != null && ${OWN} && ${FREE} && newData.isString() && newData.val().length === 16 && (newData.val() === ${KEY}.val() || ${PHONECODE("newData.val()")})`) } },
+    keyIndex: { $fingerprint: { ".read": "auth != null", ".write": "auth != null && !data.exists() && newData.isString()" } },
+    updates: r("auth != null"),
+    registry: { $roomId: {
+      ".read": IN,
+      approved: w(`${IN} && !data.exists() && newData.val() === false`), requireTabletApproval: w(`${IN} && !data.exists()`),
+      createdAt: w(IN), lastSeen: w(IN), model: w(IN), phoneNumber: w(IN), app: w(IN),
+      tablets: { $deviceId: {
+        approved: w(`${IN} && !data.exists() && newData.val() === !(root.child('registry/' + $roomId + '/requireTabletApproval').val() === true)`),
+        name: w(IN), model: w(IN), app: w(IN), firstSeen: w(IN), lastSeen: w(IN),
+      } },
+    } },
+    pairAlias: { $id: r("auth != null && data.child('exp').val() > now") },
+  } };
+})();
+/*RULES-END*/
 // The file-storage rules: the dashboard's own file sign-in (Security > Lock the picture and video files > Set up file access) may list files,
 // so it can measure rooms and delete a room's files; devices may upload and delete with their sign-in; anyone may open a file by its link.
 function storageRulesFor(uid) {
@@ -530,7 +579,7 @@ function detectRules(r) {
     if (rooms[".read"] === true) return "open";
     const w = rooms.members.$uid[".write"];
     if (w.includes("migrationOpen")) return "previous"; // still has the 6-character door
-    if (w.includes("pairCodes")) return "current";
+    if (w.includes("pairCodes")) return JSON.stringify(r).includes("joinProof") ? "current" : "older";
     return "custom";
   } catch (e) { return "custom"; }
 }
@@ -573,9 +622,14 @@ async function dashBase() {
   };
 }
 // The slower checks: the rules in place, and whether a room opens with no sign-in.
+async function rulesState(live) { // without the old secret the rules cannot be read: a flip phone's proof can only be there with the new ones
+  if (live) return detectRules(live.json);
+  const proof = await dbq("joinProof", "&shallow=true").catch(() => null);
+  return proof && Object.keys(proof).length ? "current" : null;
+}
 async function securityData(rooms) {
   const [rulesNow, locked] = await Promise.all([readRules(), roomsLocked(rooms[0])]);
-  return { locked, rs: rulesNow ? detectRules(rulesNow.json) : null };
+  return { locked, rs: await rulesState(rulesNow) };
 }
 async function dashData() {
   const d = await dashBase();
@@ -638,8 +692,8 @@ async function screenSecurity() {
   const g = group("");
   g.add(item({ icon: "lock", title: "Rooms are locked to strangers", sub: d.locked === null ? "Could not check from this browser" : d.locked ? "Someone with only a pairing code gets nothing" : "A room opens without any sign-in: anyone with a pairing code can read it. Open Database rules to fix this.",
     chips: [[d.locked === null ? "unknown" : d.locked ? "locked" : "OPEN", d.locked === null ? "grey" : d.locked ? "ok" : "bad"]], to: "rules" }));
-  g.add(item({ icon: "list", title: "Database rules", sub: d.rs === "current" ? "Current rules are in place: guest lists, 10-minute pairing codes, and no 6-character door" : d.rs === "previous" ? "These rules still let an old device join with the 6-character code. Open this and press Apply the current rules to close that door" : d.rs === "open" ? "The old open rules are still in place" : d.rs === null ? "Could not read the rules from here" : "Custom rules",
-    chips: [[d.rs === "current" ? "up to date" : d.rs === "previous" ? "close the 6-character door" : d.rs === "open" ? "not protected" : "custom", d.rs === "current" ? "ok" : d.rs === "previous" ? "warn" : d.rs === "open" ? "bad" : "grey"]], to: "rules" }));
+  g.add(item({ icon: "list", title: "Database rules", sub: d.rs === "current" ? "The newest rules are in place: Remove and Block are final, and only the flip phone can make codes" : d.rs === "older" ? "Newer rules are ready. Open this to put them in place" : d.rs === "previous" ? "These rules still let an old device join with the 6-character code. Open this and press Apply the current rules to close that door" : d.rs === "open" ? "The old open rules are still in place" : d.rs === null ? "If you have not put the newest rules in place yet, open this" : "Custom rules",
+    chips: [[d.rs === "current" ? "up to date" : d.rs === "older" ? "new rules ready" : d.rs === null ? "check" : d.rs === "previous" ? "close the 6-character door" : d.rs === "open" ? "not protected" : "custom", d.rs === "current" ? "ok" : d.rs === "previous" || d.rs === "older" ? "warn" : d.rs === "open" ? "bad" : "grey"]], to: "rules" }));
   g.add(item({ icon: "cloud", title: "Lock the picture and video files", sub: "Uploads and deletes need a device's sign-in. Shows which devices are ready and checks the lock", to: "storage" }));
   g.add(item({ icon: "key", title: "Retire the old secret", sub: "A checklist that shows whether his phone and tablet have moved over", to: "retire" }));
   const minB = await dbq("admin/minBuild");
@@ -700,7 +754,7 @@ async function screenE2e() {
     ? [{ label: "Turn off everywhere", cls: "danger", onclick: async () => { if (!confirm("Turn encryption off in every room? Each flip phone turns it off within about 6 minutes. Messages already locked still open on the devices that have the key.")) return; await db("PUT", "updates/e2e", "off"); render(); } }]
     : [{ label: "Turn on for every room", onclick: async () => { if (!confirm("Turn encryption on for every room? Each flip phone turns it on by itself once all its devices are updated and have the key.")) return; await db("PUT", "updates/e2e", "on"); render(); } }]));
   root.appendChild(head);
-  root.appendChild(note("A room's own setting wins over this. Needs Message+ 193 on the flip, tablet 746 and a reloaded web page; until then a room waits."));
+  root.appendChild(note("A room's own setting wins over this. Needs Message+ 194 on the flip, tablet 748 and a reloaded web page; until then a room waits."));
   const rooms = Object.keys(reg || {}).sort();
   const stats = await Promise.all(rooms.map((room) => dbq(`rooms/${room}/e2e/status`)));
   const g = group("Rooms (" + rooms.length + ")");
@@ -958,8 +1012,8 @@ async function screenTablets() {
         pill: signedOut ? "signed out - no longer in use" : waiting ? "waiting for approval" : "approved", warn: waiting || signedOut,
         chips: Date.now() - (t.lastSeen || 0) < 5 * 60000 ? [["online", "ok"]] : [], // tablets (659+) send a heartbeat every 2 minutes
       }), actions([
-        { label: waiting ? "Approve" : "Block", cls: waiting ? "" : "danger", onclick: async () => { await db("PATCH", `registry/${code}/tablets/${id}`, { approved: waiting }); render(); } },
-        { label: "Remove", cls: "ghost", onclick: async () => { if (confirm("Remove this device from the list? It shows up again the next time it connects.")) { await db("DELETE", `registry/${code}/tablets/${id}`); render(); } } },
+        { label: waiting ? "Approve" : "Block", cls: waiting ? "" : "danger", onclick: async () => { await setDeviceBlocked(code, id, !waiting); render(); } },
+        { label: "Remove", cls: "ghost", onclick: async () => { if (confirm("Remove this device from the list? It shows up again the next time it connects.")) { await forgetDevice(code, id); render(); } } },
       ])));
     }
   }
@@ -1037,6 +1091,27 @@ async function roomMessages(room) {
 }
 const extKind = (name) => /\.(jpe?g|png|gif|webp)$/i.test(name) ? "picture" : /\.(mp4|3gp|mov)$/i.test(name) ? "video" : /\.(amr|mp3|m4a|aac|ogg)$/i.test(name) ? "voice" : /\.vcf$/i.test(name) ? "contact" : "other";
 /** "Delete this room completely": typing DELETE is the safeguard, so it is there even while "Allow deleting" is off. */
+/** Takes a device out of a room: it can read and send nothing until it is paired again with a new code. */
+async function removeMember(room, uid) {
+  await db("DELETE", `rooms/${room}/members/${uid}`);
+  for (const p of [`joinProof/${room}/${uid}`, `registry/${room}/phones/${uid}`, `registry/${room}/blocked/${uid}`, `rooms/${room}/e2e/box/${uid}`, `rooms/${room}/e2e/has/${uid}`, `rooms/${room}/e2e/req/${uid}`]) {
+    try { await db("DELETE", p); } catch (e) { /* nothing there */ }
+  }
+}
+/** The sign-ins a listed tablet or web page (its id in the list) uses in this room: it says so when it has its encryption key. */
+async function deviceUids(room, id) {
+  const [has, req] = await Promise.all([dbq(`rooms/${room}/e2e/has`), dbq(`rooms/${room}/e2e/req`)]);
+  return [...new Set([...Object.entries(has || {}), ...Object.entries(req || {})].filter(([, x]) => x && x.dev === id).map(([uid]) => uid))];
+}
+/** Block or approve a tablet or web page: the app shows it, and the database gives a blocked one nothing. */
+async function setDeviceBlocked(room, id, blocked) {
+  await db("PATCH", `registry/${room}/tablets/${id}`, { approved: !blocked });
+  for (const uid of await deviceUids(room, id)) await db(blocked ? "PUT" : "DELETE", `registry/${room}/blocked/${uid}`, blocked ? true : undefined);
+}
+async function forgetDevice(room, id) { // off the list; if it was blocked it is free again when it comes back
+  for (const uid of await deviceUids(room, id)) await db("DELETE", `registry/${room}/blocked/${uid}`);
+  await db("DELETE", `registry/${room}/tablets/${id}`);
+}
 function deleteRoomItem(room, label) {
   return item({ icon: "trash", title: "Delete this room completely", sub: "Removes everything it took up: messages, calls, voicemails, pictures, videos and voice files, its phone and tablets in the lists, and its pairing key. Its devices stop working until they pair again", danger: true, onclick: async () => {
       if (prompt(`This permanently deletes EVERYTHING of "${label}" (${room}) from Firebase: all messages, calls and files, and its phone and tablets.\nType DELETE to confirm:`) !== "DELETE") return;
@@ -1044,6 +1119,7 @@ function deleteRoomItem(room, label) {
       await db("DELETE", `rooms/${room}`);
       await db("DELETE", `registry/${room}`);
       await db("DELETE", `roomKeys/${room}`);
+      for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       const ki = (await dbq("keyIndex")) || {};
       for (const [k, v] of Object.entries(ki)) if (v === room) await db("DELETE", `keyIndex/${k}`);
       await db("PUT", `admin/roomNames/${room}`, null);
@@ -1343,14 +1419,14 @@ async function screenRoom({ room, label }) {
   const builds = (await dbq(`rooms/${room}/builds`)) || {};
   const guests = group("Devices allowed in this room (" + memberEntries.length + ")");
   for (const [uid, v] of memberEntries) {
-    const how = v === roomKey ? "joined with the room's permanent code" : v === room ? "joined with the old room code (migration)" : "joined with a one-time code";
+    const how = v === "phone" ? "the flip phone (its key is hidden)" : v === roomKey ? "joined with the room's permanent code" : v === room ? "joined with the old room code (migration)" : "joined with a one-time code";
     const b = builds[uid] || {};
     const what = b.k === "phone" ? "Flip phone (Message+)" : b.k === "tablet" ? "Tablet" : b.k === "web" ? "Web page" : "Device (has not said what it is)";
     const isPhone = b.k === "phone";
     guests.add(item({ icon: isPhone ? "phone" : "tablet", title: what + (b.b ? " · build " + b.b : ""), sub: how + " · id " + uid.slice(0, 8) }));
     guests.add(actions([{ label: isPhone ? "Remove the flip phone (stops all relaying)" : "Remove this device", cls: "ghost", onclick: async () => {
       const q = isPhone ? "This is the FLIP PHONE. Removing it stops texts going to and from every tablet until it rejoins. Remove it anyway?" : "Remove this device? It loses access until it is paired again.";
-      if (confirm(q)) { await db("DELETE", `rooms/${room}/members/${uid}`); render(); }
+      if (confirm(q)) { await removeMember(room, uid); render(); }
     } }]));
   }
   if (!memberEntries.length) guests.add(item({ icon: "info", title: "Nobody yet", sub: "Devices appear here once they have updated and joined" }));
@@ -1372,8 +1448,8 @@ async function screenRoom({ room, label }) {
       upd ? { label: "Lift the update requirement", cls: "ghost", onclick: async () => { await db("DELETE", `rooms/${room}/notices/${upd[0]}`); render(); } }
           : { label: "Require the newest update", cls: "danger", onclick: async () => { await requireUpdate(room, id, latestBuild); render(); } },
     ] : []).concat([
-      { label: waiting ? "Approve" : "Block", cls: waiting ? "" : "danger", onclick: async () => { await db("PATCH", `registry/${room}/tablets/${id}`, { approved: waiting }); render(); } },
-      { label: "Remove from the list", cls: "ghost", onclick: async () => { if (confirm("Remove this device from the list? It shows up again the next time it connects.")) { await db("DELETE", `registry/${room}/tablets/${id}`); render(); } } },
+      { label: waiting ? "Approve" : "Block", cls: waiting ? "" : "danger", onclick: async () => { await setDeviceBlocked(room, id, !waiting); render(); } },
+      { label: "Remove from the list", cls: "ghost", onclick: async () => { if (confirm("Remove this device from the list? It shows up again the next time it connects.")) { await forgetDevice(room, id); render(); } } },
     ])));
   }
   if (!tabs.length) tg.add(item({ icon: "info", title: "None listed", sub: "Tablets and web pages appear here when they check in" }));
@@ -1616,6 +1692,7 @@ async function screenPair(arg) {
       const fresh = randomCode(16);
       expires = Date.now() + 600000;
       await db("PUT", `rooms/${room}/pairCodes/${fresh}`, expires);
+      if (kind === "phone") await db("PUT", `admin/phoneCodes/${room}`, { [fresh]: expires });
       try { await db("PUT", `keyIndex/${await fp16(fresh)}`, room); } catch (e) { /* the lookup already exists */ }
       // the Setup app finds the room, and what the code is for, from this short-lived record (it works once and ends with the code)
       const id = digits ? randomDigits(10) : await fp16(fresh);
@@ -1658,40 +1735,71 @@ async function screenPair(arg) {
 
 // ---------- database rules ----------
 async function screenRules() {
-  const now = await readRules();
-  const rs = now ? detectRules(now.json) : null;
+  const now = await readRules(), rs = await rulesState(now);
   const root = document.createElement("div");
   const c = card("State");
-  c.innerHTML += `<div class="big">${rs === "current" ? "Up to date" : rs === "previous" ? "Close the 6-character door" : rs === "open" ? "Not protected" : rs === null ? "Could not read" : "Custom"}</div>
-    <div class="meta">${rs === "current" ? "Rooms are limited to devices on their guest list, and 10-minute pairing codes work." : rs === "previous" ? "Rooms are protected, but these rules still let a device that never got its 16-character key join with the old 6-character code. The current rules close that door. Devices already on a guest list are not affected." : rs === "open" ? "Any room can be read and written by anyone who knows its pairing code." : rs === null ? "The rules could not be read from this browser." : "These rules are not one of the known sets."}</div>`;
+  c.innerHTML += `<div class="big">${rs === "current" ? "Up to date" : rs === "open" ? "Not protected" : rs === "custom" ? "Custom" : rs === null ? "Not seen yet" : "New rules are ready"}</div>
+    <div class="meta">${rs === "current" ? "Remove and Block are final: a device that was taken out gets nothing until it is paired again. Only the flip phone (and this dashboard) can make pairing codes or hand out the encryption key." : rs === "open" ? "Any room can be read and written by anyone who knows its pairing code." : rs === "custom" ? "These rules are not one of the known sets." : "The new rules make Remove and Block final, and let only the flip phone make pairing codes or hand out the encryption key. Devices that are paired now keep working, also ones that did not update yet." + (rs === null ? " This page shows Up to date once a flip phone with Message+ 194 has used them (within about an hour)." : "")}</div>`;
   root.appendChild(c);
-  const g = group("Actions");
-  g.add(item({ icon: "shield", title: "Apply the current rules", sub: "Protects rooms with guest lists, turns on 10-minute pairing codes and closes the 6-character door. Devices already on a guest list keep working (they use their own sign-in).",
-    onclick: async () => {
-      if (!RULES_CURRENT) { alert("These rules are not built into this copy of the dashboard."); return; }
-      if (!confirm("Publish the new database rules now?\n\nThe rules in place now are saved first, so you can put them back with one tap.")) return;
-      if (now) { try { localStorage.setItem("dash_rules_backup", now.text); } catch (e) { /* storage blocked */ } }
-      const r = await fetch(`${cfg.url.replace(/\/$/, "")}/.settings/rules.json?auth=${encodeURIComponent(cfg.secret)}`, { method: "PUT", body: JSON.stringify(RULES_CURRENT) });
-      alert(r.ok ? "Published." : "Firebase refused it (HTTP " + r.status + "). Nothing changed.");
-      render();
-    } }));
-  g.add(item({ icon: "out", title: "Put the previous rules back", sub: localStorage.getItem("dash_rules_backup") ? "Restores the rules that were in place before the last time you applied new ones" : "Nothing saved yet", danger: true,
-    onclick: async () => {
-      const t = localStorage.getItem("dash_rules_backup");
-      if (!t) { alert("No earlier rules are saved in this browser."); return; }
-      if (!confirm("Put the previous rules back?")) return;
-      const r = await fetch(`${cfg.url.replace(/\/$/, "")}/.settings/rules.json?auth=${encodeURIComponent(cfg.secret)}`, { method: "PUT", body: t });
-      alert(r.ok ? "Restored." : "Firebase refused it (HTTP " + r.status + ").");
-      render();
-    } }));
-  root.appendChild(g);
-  const t = card("The rules this dashboard would publish");
-  const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = JSON.stringify(RULES_CURRENT, null, 2);
-  t.appendChild(ta);
-  const cp = document.createElement("button"); cp.className = "ghost"; cp.style.marginTop = "8px"; cp.textContent = "Copy";
-  cp.onclick = () => { ta.select(); try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand("copy"); } cp.textContent = "Copied"; };
-  t.appendChild(cp);
-  root.appendChild(t);
+
+  // every room's flip phone must be known as the flip phone, or it could not make pairing codes under the new rules
+  const [reg, names] = await Promise.all([dbq("registry"), dbq("admin/roomNames")]);
+  const rooms = Object.keys(reg || {}).sort();
+  const facts = await Promise.all(rooms.map(async (room) => {
+    const [members, builds, key] = await Promise.all([dbq(`rooms/${room}/members`), dbq(`rooms/${room}/builds`), dbq(`roomKeys/${room}`)]);
+    const phones = Object.keys(members || {}).filter((u) => ((builds || {})[u] || {}).k === "phone");
+    const known = (u) => members[u] === "phone" || (key && members[u] === key) || ((reg[room] || {}).phones || {})[u] === true;
+    return { room, phones, unknown: phones.some(known) ? [] : phones };
+  }));
+  const todo = facts.filter((f) => f.unknown.length);
+  const chk = group("Rooms");
+  if (!todo.length) chk.add(item({ icon: "shield", title: "Every room is ready", sub: "Each room's flip phone is known", chips: [["ready", "ok"]] }));
+  for (const f of todo) {
+    chk.add(item({ icon: "phone", title: (names || {})[f.room] || f.room, sub: "Its flip phone joined with a one-time code. Mark it as the flip phone first, or it can't make pairing codes under the new rules.", chips: [["not ready", "warn"]] }));
+    chk.add(actions([{ label: "This is the flip phone", onclick: async () => { for (const u of f.unknown) await db("PUT", `registry/${f.room}/phones/${u}`, true); render(); } }]));
+  }
+  root.appendChild(chk);
+
+  const text = JSON.stringify(RULES_CURRENT, null, 2);
+  const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = text;
+  const copy = (b) => { ta.select(); try { navigator.clipboard.writeText(text); } catch (e) { document.execCommand("copy"); } b.textContent = "Copied"; };
+  if (cfg.secret) {
+    const g = group("Actions");
+    g.add(item({ icon: "shield", title: "Apply the new rules", sub: "The rules in place now are saved first, so you can put them back with one tap.",
+      onclick: async () => {
+        if (todo.length && !confirm("A room is not ready yet (see above). Apply the rules anyway?")) return;
+        if (!confirm("Publish the new database rules now?")) return;
+        if (now) { try { localStorage.setItem("dash_rules_backup", now.text); } catch (e) { /* storage blocked */ } }
+        const r = await fetch(`${cfg.url.replace(/\/$/, "")}/.settings/rules.json?auth=${encodeURIComponent(cfg.secret)}`, { method: "PUT", body: JSON.stringify(RULES_CURRENT) });
+        alert(r.ok ? "Published." : "Firebase refused it (HTTP " + r.status + "). Nothing changed.");
+        render();
+      } }));
+    g.add(item({ icon: "out", title: "Put the previous rules back", sub: localStorage.getItem("dash_rules_backup") ? "Restores the rules that were in place before the last time you applied new ones" : "Nothing saved yet", danger: true,
+      onclick: async () => {
+        const old = localStorage.getItem("dash_rules_backup");
+        if (!old) { alert("No earlier rules are saved in this browser."); return; }
+        if (!confirm("Put the previous rules back?")) return;
+        const r = await fetch(`${cfg.url.replace(/\/$/, "")}/.settings/rules.json?auth=${encodeURIComponent(cfg.secret)}`, { method: "PUT", body: old });
+        alert(r.ok ? "Restored." : "Firebase refused it (HTTP " + r.status + ").");
+        render();
+      } }));
+    root.appendChild(g);
+  } else {
+    let host = "flip-relay-default-rtdb"; try { host = new URL(cfg.url).host.split(".")[0]; } catch (e) { /* the usual one */ }
+    const steps = card("Put the new rules in place");
+    steps.innerHTML += `<ol class="meta" style="padding-left:20px;line-height:1.7"><li>Press <b>Copy the new rules</b>.</li><li>Press <b>Open Firebase</b>. It opens the Rules page of the database.</li><li>Select everything in the box there, delete it, and paste.</li><li>Press <b>Publish</b>.</li></ol>`;
+    const cp = document.createElement("button"); cp.textContent = "Copy the new rules"; cp.onclick = () => copy(cp);
+    const op = document.createElement("button"); op.className = "ghost"; op.style.marginLeft = "8px"; op.textContent = "Open Firebase";
+    op.onclick = () => window.open(`https://console.firebase.google.com/project/${encodeURIComponent(host.replace(/-default-rtdb$/, ""))}/database/${encodeURIComponent(host)}/rules`, "_blank", "noopener");
+    steps.appendChild(cp); steps.appendChild(op);
+    root.appendChild(steps);
+    root.appendChild(note("Firebase keeps the rules you had: on its Rules page, History brings them back."));
+  }
+  const tc = card("The new rules");
+  tc.appendChild(ta);
+  const cp2 = document.createElement("button"); cp2.className = "ghost"; cp2.style.marginTop = "8px"; cp2.textContent = "Copy"; cp2.onclick = () => copy(cp2);
+  tc.appendChild(cp2);
+  root.appendChild(tc);
   return root;
 }
 

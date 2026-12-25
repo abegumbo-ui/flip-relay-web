@@ -15,6 +15,7 @@ const E2E = window.E2E || {
   LOCKED_NOTE: null, active: () => false, cannotSend: () => false, isToken: () => false, isLockedNote: () => false, shown: (b) => b,
   markLocked: (m) => m, reopen: async () => 0, init: () => {}, status: () => "Not available in this browser", refresh: async () => {},
   getKey: async () => "Encryption is not available in this browser.", startPairing: () => {}, pairHash: null, tellNoKey: () => {},
+  signOut: async (o) => o, takenOff: () => false, setTakenOff: () => {},
   srcAttr: (u) => `src="${escapeHtml(u == null ? "" : u)}"`, setSrc: (e, u) => { if (e) e.src = u; return Promise.resolve(); },
   lazySrc: (e, u) => { if (e) e.src = u; }, audio: (u) => new Audio(u), openTab: (u) => window.open(u, "_blank"),
   download: (u) => window.open(u, "_blank"), opensFiles: () => false,
@@ -1308,6 +1309,10 @@ async function joinRoomWeb(room) {
     } else {
       const r = await fetch(`${DATABASE_URL}/rooms/${room}/members/${fbUid}.json?auth=${encodeURIComponent(DATABASE_SECRET)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(key) });
       if (!r.ok && !wasJoined) return false;
+      if (r.ok) E2E.setTakenOff(room, false);
+      else if (r.status === 401 || r.status === 403) { // refused what every device of the room may read too: this page was taken off the list
+        try { const q = await fetch(`${DATABASE_URL}/registry/${room}/approved.json?auth=${encodeURIComponent(DATABASE_SECRET)}`); E2E.setTakenOff(room, !q.ok && (await q.text()).includes("Permission denied")); } catch (e) { /* no network: not known */ }
+      }
       if (r.ok) try { localStorage.setItem(done, "1"); } catch (e) { /* storage blocked */ }
     }
     joinedThisLoad.add(room);
@@ -1317,7 +1322,7 @@ async function joinRoomWeb(room) {
 }
 // Tells the database which app and build this page is (rooms/<room>/builds/<uid>), so the database rules can refuse builds older than
 // the owner's minimum (admin/minBuild). Once per build; raise WEB_BUILD whenever the page must be reloaded by everyone.
-const WEB_BUILD = 2;
+const WEB_BUILD = 3;
 async function reportBuildWeb(room) {
   const mark = `${room}:${fbUid}:${WEB_BUILD}`;
   try { if (localStorage.getItem("flip_relay_web_build") === mark) return; } catch (e) { /* storage blocked */ }
@@ -1484,7 +1489,7 @@ async function onConnectClick() {
 // of failing silently.
 async function connectToRoom(code, persist) {
   roomId = code;
-  try { await fbSignIn(); await joinRoomWeb(code); } catch (e) { logDebug("sign-in/join problem: " + e); }
+  try { await fbSignIn(); await joinRoomWeb(code); if (E2E.takenOff()) setTimeout(() => openEncryptionPanel(), 1000); } catch (e) { logDebug("sign-in/join problem: " + e); }
   clearDebugLog();
   setPairingProgress(true, "Connecting to " + code + "...");
 
@@ -2439,10 +2444,10 @@ async function sendOne(rawBody, file, kind, attachmentName) {
     await fetch(roomUrl("messages/outgoing"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(await E2E.signOut({
         to: currentChatNumber, body: rawBody, imageUrl, imagePath,
         attachmentType, attachmentUrl, attachmentName, timestamp,
-      }),
+      })),
     });
   } catch (e) {
     console.error("send failed", e);
@@ -2484,11 +2489,11 @@ function onScheduleConfirmClick() {
   }
   errorEl.textContent = "";
 
-  fetch(roomUrl("messages/scheduled"), {
+  E2E.signOut({ to: currentChatNumber, body, sendAt }).then((o) => fetch(roomUrl("messages/scheduled"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: currentChatNumber, body, sendAt }),
-  }).catch((e) => logDebug("Schedule failed: " + (e && e.stack ? e.stack : e)));
+    body: JSON.stringify(o),
+  })).catch((e) => logDebug("Schedule failed: " + (e && e.stack ? e.stack : e)));
 
   el("compose-input").value = "";
   el("schedule-picker").classList.add("hidden");
@@ -3897,7 +3902,7 @@ async function scheduleAll(rawBody, items) {
   }
 }
 async function postScheduledJson(path, obj) {
-  const r = await fetch(roomUrl(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+  const r = await fetch(roomUrl(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(await E2E.signOut(obj)) });
   if (!r.ok) throw new Error("the cloud refused it (HTTP " + r.status + ")");
   let key = null;
   try { key = (await r.json()).name; } catch (e) { /* no key back */ }
@@ -3973,7 +3978,7 @@ async function sendScheduledNow(m) {
   await deleteScheduledNow(m.id); // also redraws the chat
   if (typeof tlToast === "function") tlToast("Sending now");
   await fetch(roomUrl("messages/outgoing"), { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: m.number, body: m.body || null, imageUrl: m.imageUrl, imagePath: m.imagePath, attachmentType: m.attachmentKind, attachmentUrl: m.attachmentUrl, attachmentName: m.attachmentName, timestamp: ts }) });
+    body: JSON.stringify(await E2E.signOut({ to: m.number, body: m.body || null, imageUrl: m.imageUrl, imagePath: m.imagePath, attachmentType: m.attachmentKind, attachmentUrl: m.attachmentUrl, attachmentName: m.attachmentName, timestamp: ts })) });
 }
 let scheduledSheetOpen = false;
 async function scheduledOptions(m) {
@@ -5604,6 +5609,12 @@ async function openEncryptionPanel(redraw) {
   if (E2E.needsCode && E2E.needsCode()) buttons.push(["Use a code from the flip", async () => {
     const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows.", "", "Pair with a code from the flip", { positive: "OK" });
     if (code == null || !code.trim()) return;
+    if (E2E.takenOff()) { // pairs this page again: its messages and settings stay
+      const room = await resolvePairing(code);
+      if (room === roomId) { E2E.setTakenOff(roomId, false); location.reload(); return; }
+      gmNotice(room ? "That code is from a different flip phone. Make the code on your own flip phone." : "That code was not accepted. Make a new Pairing Code on the flip phone and try again.", "Pair again");
+      return;
+    }
     const err = await E2E.getKey(code);
     if (err) gmNotice(err, "Encryption");
     else tlToast("Getting the key from the flip phone. Keep the flip on and online.");
