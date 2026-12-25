@@ -326,6 +326,7 @@ const RULES_CURRENT = (() => {
   } };
 })();
 /*RULES-END*/
+const RULES_BEFORE = {"rules":{".read":"auth != null && auth.uid === root.child('admin/ownerUid').val()",".write":"auth != null && auth.uid === root.child('admin/ownerUid').val()","rooms":{"$roomId":{".read":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && (!root.child('admin/minBuild').exists() || data.child('builds/' + auth.uid + '/b').val() >= root.child('admin/minBuild/' + data.child('builds/' + auth.uid + '/k').val()).val())",".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && (!root.child('admin/minBuild').exists() || data.child('builds/' + auth.uid + '/b').val() >= root.child('admin/minBuild/' + data.child('builds/' + auth.uid + '/k').val()).val())","builds":{"$uid":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && auth.uid === $uid && newData.child('k').isString() && newData.child('b').isNumber()"}},"notices":{".read":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"noticeImages":{".read":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"noticeSeen":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"phoneNotice":{".read":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"members":{"$uid":{".write":"auth != null && auth.uid === $uid && (newData.val() === root.child('roomKeys/' + $roomId).val() || (newData.isString() && root.child('rooms/' + $roomId + '/pairCodes/' + newData.val()).val() > now))"}},"messages":{"incoming":{".indexOn":["timestamp"]},"sent":{".indexOn":["timestamp"]}},"deletedMessages":{"incoming":{".indexOn":["deletedAt"]},"sent":{".indexOn":["deletedAt"]}}}},"roomKeys":{"$roomId":{".write":"auth != null && !data.exists() && newData.isString() && newData.val().length === 16"}},"keyIndex":{"$fingerprint":{".read":"auth != null",".write":"auth != null && !data.exists() && newData.isString()"}},"updates":{".read":"auth != null"},"registry":{"$roomId":{".read":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()","approved":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists() && newData.val() === false"},"requireTabletApproval":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists()"},"createdAt":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"lastSeen":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"model":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"phoneNumber":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"app":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"tablets":{"$deviceId":{"approved":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists() && !data.exists() && newData.val() === !(root.child('registry/' + $roomId + '/requireTabletApproval').val() === true)"},"name":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"model":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"app":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"firstSeen":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"},"lastSeen":{".write":"auth != null && root.child('rooms/' + $roomId + '/members/' + auth.uid).exists()"}}}}},"pairAlias":{"$id":{".read":"auth != null && data.child('exp').val() > now"}}}}; // the rules that were in place until December 24, 2026 (to put back if ever needed)
 // The file-storage rules: the dashboard's own file sign-in (Security > Lock the picture and video files > Set up file access) may list files,
 // so it can measure rooms and delete a room's files; devices may upload and delete with their sign-in; anyone may open a file by its link.
 function storageRulesFor(uid) {
@@ -1112,6 +1113,27 @@ async function forgetDevice(room, id) { // off the list; if it was blocked it is
   for (const uid of await deviceUids(room, id)) await db("DELETE", `registry/${room}/blocked/${uid}`);
   await db("DELETE", `registry/${room}/tablets/${id}`);
 }
+/** Takes a device out of a room: it can read and send nothing until it is paired again with a new code. */
+async function removeMember(room, uid) {
+  await db("DELETE", `rooms/${room}/members/${uid}`);
+  for (const p of [`joinProof/${room}/${uid}`, `registry/${room}/phones/${uid}`, `registry/${room}/blocked/${uid}`, `rooms/${room}/e2e/box/${uid}`, `rooms/${room}/e2e/has/${uid}`, `rooms/${room}/e2e/req/${uid}`]) {
+    try { await db("DELETE", p); } catch (e) { /* nothing there */ }
+  }
+}
+/** The sign-ins a listed tablet or web page (its id in the list) uses in this room: it says so when it has its encryption key. */
+async function deviceUids(room, id) {
+  const [has, req] = await Promise.all([dbq(`rooms/${room}/e2e/has`), dbq(`rooms/${room}/e2e/req`)]);
+  return [...new Set([...Object.entries(has || {}), ...Object.entries(req || {})].filter(([, x]) => x && x.dev === id).map(([uid]) => uid))];
+}
+/** Block or approve a tablet or web page: the app shows it, and the database gives a blocked one nothing. */
+async function setDeviceBlocked(room, id, blocked) {
+  await db("PATCH", `registry/${room}/tablets/${id}`, { approved: !blocked });
+  for (const uid of await deviceUids(room, id)) await db(blocked ? "PUT" : "DELETE", `registry/${room}/blocked/${uid}`, blocked ? true : undefined);
+}
+async function forgetDevice(room, id) { // off the list; if it was blocked it is free again when it comes back
+  for (const uid of await deviceUids(room, id)) await db("DELETE", `registry/${room}/blocked/${uid}`);
+  await db("DELETE", `registry/${room}/tablets/${id}`);
+}
 function deleteRoomItem(room, label) {
   return item({ icon: "trash", title: "Delete this room completely", sub: "Removes everything it took up: messages, calls, voicemails, pictures, videos and voice files, its phone and tablets in the lists, and its pairing key. Its devices stop working until they pair again", danger: true, onclick: async () => {
       if (prompt(`This permanently deletes EVERYTHING of "${label}" (${room}) from Firebase: all messages, calls and files, and its phone and tablets.\nType DELETE to confirm:`) !== "DELETE") return;
@@ -1119,6 +1141,7 @@ function deleteRoomItem(room, label) {
       await db("DELETE", `rooms/${room}`);
       await db("DELETE", `registry/${room}`);
       await db("DELETE", `roomKeys/${room}`);
+      for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       const ki = (await dbq("keyIndex")) || {};
       for (const [k, v] of Object.entries(ki)) if (v === room) await db("DELETE", `keyIndex/${k}`);
@@ -1793,7 +1816,12 @@ async function screenRules() {
     op.onclick = () => window.open(`https://console.firebase.google.com/project/${encodeURIComponent(host.replace(/-default-rtdb$/, ""))}/database/${encodeURIComponent(host)}/rules`, "_blank", "noopener");
     steps.appendChild(cp); steps.appendChild(op);
     root.appendChild(steps);
-    root.appendChild(note("Firebase keeps the rules you had: on its Rules page, History brings them back."));
+    const back = card("If something stops working");
+    back.innerHTML += `<div class="meta">Copy the rules from before December 24, 2026, and put them back the same way. Everything then works as it did.</div>`;
+    const cb = document.createElement("button"); cb.className = "ghost"; cb.style.marginTop = "8px"; cb.textContent = "Copy the rules from before";
+    cb.onclick = () => { const old = document.createElement("textarea"); old.value = JSON.stringify(RULES_BEFORE, null, 2); old.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(old); old.select(); try { navigator.clipboard.writeText(old.value); } catch (e) { document.execCommand("copy"); } old.remove(); cb.textContent = "Copied"; };
+    back.appendChild(cb);
+    root.appendChild(back);
   }
   const tc = card("The new rules");
   tc.appendChild(ta);
