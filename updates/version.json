@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "e178d63a7b337c28a3c64c679a9116517efb84ae",
-    "publishedAt": "2026-12-25T03:41:24Z",
-    "build": 751,
-    "notes": "• Voice messages: the speed button now goes up to 3x (1x, 1.5x, 2x, 2.5x, 3x, then 0.5x). If you had picked a faster one, it plays at 3x.",
-    "apkSha256": "e87c1689041cdcfcae491a7bd9347413caa72def1fb80fccd04f6a91c96cc62e"
+    "sha": "bf79f53c4cba3140debf428566872ab8fe5fb2b1",
+    "publishedAt": "2026-12-25T04:18:04Z",
+    "build": 752,
+    "notes": "• Backup now saves everything on this tablet: messages, pictures, videos, voice notes, calls, voicemails, Trash, and how the tablet is set up. The saved file is read back and checked before it says it is done. Your sign-in, keys and voicemail password are never in it.\n• Restore brings all of that back, then restarts the app.\n• New: Settings > Flip phone and sync > Pair again. Scan a new Pairing Code without erasing anything. The separate Encryption row is gone: the key comes with the code.\n• Disconnect now says clearly that it erases what is saved on this tablet.",
+    "apkSha256": "3354d01902d74bd7915c43991a944167e8e6f29573ace7e86d1bc5377827f687"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
