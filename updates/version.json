@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "0f812d1dab2ca2b0042c06fc817fa98825af231a",
-    "publishedAt": "2026-12-25T02:43:05Z",
-    "build": 750,
-    "notes": "• Signing in to voicemail with the flip phone's 6-digit PIN is safer: the PIN now works only on a tablet that has this room's encryption key.",
-    "apkSha256": "ece49fcdda27c80dbb16376437f4e4d5b61a8be56a95458e12e4ea3f8651ea60"
+    "sha": "e178d63a7b337c28a3c64c679a9116517efb84ae",
+    "publishedAt": "2026-12-25T03:41:24Z",
+    "build": 751,
+    "notes": "• Voice messages: the speed button now goes up to 3x (1x, 1.5x, 2x, 2.5x, 3x, then 0.5x). If you had picked a faster one, it plays at 3x.",
+    "apkSha256": "e87c1689041cdcfcae491a7bd9347413caa72def1fb80fccd04f6a91c96cc62e"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
