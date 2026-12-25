@@ -1134,6 +1134,27 @@ async function forgetDevice(room, id) { // off the list; if it was blocked it is
   for (const uid of await deviceUids(room, id)) await db("DELETE", `registry/${room}/blocked/${uid}`);
   await db("DELETE", `registry/${room}/tablets/${id}`);
 }
+/** Takes a device out of a room: it can read and send nothing until it is paired again with a new code. */
+async function removeMember(room, uid) {
+  await db("DELETE", `rooms/${room}/members/${uid}`);
+  for (const p of [`joinProof/${room}/${uid}`, `registry/${room}/phones/${uid}`, `registry/${room}/blocked/${uid}`, `rooms/${room}/e2e/box/${uid}`, `rooms/${room}/e2e/has/${uid}`, `rooms/${room}/e2e/req/${uid}`]) {
+    try { await db("DELETE", p); } catch (e) { /* nothing there */ }
+  }
+}
+/** The sign-ins a listed tablet or web page (its id in the list) uses in this room: it says so when it has its encryption key. */
+async function deviceUids(room, id) {
+  const [has, req] = await Promise.all([dbq(`rooms/${room}/e2e/has`), dbq(`rooms/${room}/e2e/req`)]);
+  return [...new Set([...Object.entries(has || {}), ...Object.entries(req || {})].filter(([, x]) => x && x.dev === id).map(([uid]) => uid))];
+}
+/** Block or approve a tablet or web page: the app shows it, and the database gives a blocked one nothing. */
+async function setDeviceBlocked(room, id, blocked) {
+  await db("PATCH", `registry/${room}/tablets/${id}`, { approved: !blocked });
+  for (const uid of await deviceUids(room, id)) await db(blocked ? "PUT" : "DELETE", `registry/${room}/blocked/${uid}`, blocked ? true : undefined);
+}
+async function forgetDevice(room, id) { // off the list; if it was blocked it is free again when it comes back
+  for (const uid of await deviceUids(room, id)) await db("DELETE", `registry/${room}/blocked/${uid}`);
+  await db("DELETE", `registry/${room}/tablets/${id}`);
+}
 function deleteRoomItem(room, label) {
   return item({ icon: "trash", title: "Delete this room completely", sub: "Removes everything it took up: messages, calls, voicemails, pictures, videos and voice files, its phone and tablets in the lists, and its pairing key. Its devices stop working until they pair again", danger: true, onclick: async () => {
       if (prompt(`This permanently deletes EVERYTHING of "${label}" (${room}) from Firebase: all messages, calls and files, and its phone and tablets.\nType DELETE to confirm:`) !== "DELETE") return;
@@ -1141,6 +1162,7 @@ function deleteRoomItem(room, label) {
       await db("DELETE", `rooms/${room}`);
       await db("DELETE", `registry/${room}`);
       await db("DELETE", `roomKeys/${room}`);
+      for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       for (const p of [`joinProof/${room}`, `admin/phoneCodes/${room}`]) { try { await db("DELETE", p); } catch (e) { /* nothing there */ } }
       const ki = (await dbq("keyIndex")) || {};
@@ -1766,20 +1788,27 @@ async function screenRules() {
   root.appendChild(c);
 
   // every room's flip phone must be known as the flip phone, or it could not make pairing codes under the new rules
-  const [reg, names] = await Promise.all([dbq("registry"), dbq("admin/roomNames")]);
-  const rooms = Object.keys(reg || {}).sort();
+  const [reg, names, roomList] = await Promise.all([dbq("registry"), dbq("admin/roomNames"), dbq("rooms", "&shallow=true")]);
+  const rooms = [...new Set([...Object.keys(reg || {}), ...Object.keys(roomList || {})])].sort();
   const facts = await Promise.all(rooms.map(async (room) => {
     const [members, builds, key] = await Promise.all([dbq(`rooms/${room}/members`), dbq(`rooms/${room}/builds`), dbq(`roomKeys/${room}`)]);
     const phones = Object.keys(members || {}).filter((u) => ((builds || {})[u] || {}).k === "phone");
-    const known = (u) => members[u] === "phone" || (key && members[u] === key) || ((reg[room] || {}).phones || {})[u] === true;
-    return { room, phones, unknown: phones.some(known) ? [] : phones };
+    const mine = (reg || {})[room] || {};
+    const known = (u) => members[u] === "phone" || (key && members[u] === key) || (mine.phones || {})[u] === true;
+    // never approved and never blocked: a phone from before approvals existed may still be using it, and the new rules would stop it
+    const undecided = mine.approved === undefined && !mine.blockUntilBuild && Object.keys(members || {}).length > 0;
+    return { room, phones, undecided, seen: mine.lastSeen, unknown: phones.some(known) ? [] : phones };
   }));
-  const todo = facts.filter((f) => f.unknown.length);
+  const todo = facts.filter((f) => f.unknown.length || f.undecided);
   const chk = group("Rooms");
-  if (!todo.length) chk.add(item({ icon: "shield", title: "Every room is ready", sub: "Each room's flip phone is known", chips: [["ready", "ok"]] }));
+  if (!todo.length) chk.add(item({ icon: "shield", title: "Every room is ready", sub: "Nothing that works now will stop. Phones and tablets on older versions keep working too", chips: [["ready", "ok"]] }));
   for (const f of todo) {
-    chk.add(item({ icon: "phone", title: (names || {})[f.room] || f.room, sub: "Its flip phone joined with a one-time code. Mark it as the flip phone first, or it can't make pairing codes under the new rules.", chips: [["not ready", "warn"]] }));
-    chk.add(actions([{ label: "This is the flip phone", onclick: async () => { for (const u of f.unknown) await db("PUT", `registry/${f.room}/phones/${u}`, true); render(); } }]));
+    if (f.undecided) {
+      chk.add(item({ icon: "phone", title: (names || {})[f.room] || f.room, sub: "Never approved" + (f.seen ? ", last seen " + ago(f.seen) : "") + ". With the new rules it would stop working. Approve it if it should go on; if you don't know it, leave it.", chips: [["not approved", "warn"]] }));
+      chk.add(actions([{ label: "Approve", onclick: async () => { await db("PATCH", `registry/${f.room}`, { approved: true }); render(); } }]));
+    }
+    if (f.unknown.length) chk.add(item({ icon: "phone", title: (names || {})[f.room] || f.room, sub: "Its flip phone joined with a one-time code. Mark it as the flip phone first, or it can't make pairing codes under the new rules.", chips: [["not ready", "warn"]] }));
+    if (f.unknown.length) chk.add(actions([{ label: "This is the flip phone", onclick: async () => { for (const u of f.unknown) await db("PUT", `registry/${f.room}/phones/${u}`, true); render(); } }]));
   }
   root.appendChild(chk);
 
