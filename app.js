@@ -1572,7 +1572,7 @@ function clearDebugLog() {
 }
 
 async function onForgetClick() {
-  if (!await gmConfirm("Disconnect this page? You'll need the pairing code again to reconnect.")) return;
+  if (!await gmConfirm("Disconnect this page? This erases the messages saved in this browser. To use a new Pairing Code without that: Settings > Flip phone > Pair again.")) return;
   if (incomingStream) incomingStream.close();
   if (sentStream) sentStream.close();
   if (scheduledStream) scheduledStream.close();
@@ -5603,12 +5603,12 @@ function tlSettingsBack() {
 function vmTabShown() { try { return localStorage.getItem("flip_relay_web_vm_tab") !== "0"; } catch (e) { return true; } }
 function callsTabShown() { try { return localStorage.getItem("flip_relay_web_calls_tab") !== "0"; } catch (e) { return true; } }
 const WINDOWS_APP = "https://github.com/avrohomgolo-coder/flip-relay-web/releases/download/desktop-1.3.0/Message-Plus-Setup-1.3.0.exe";
-// Settings > Flip phone > Encryption: what this page has (the key comes from the flip phone by itself). Only when the flip waits for
-// its owner's OK, or said no, is a Pairing Code from the flip offered as another way to get it.
+// Settings > Flip phone > Pair again: a new Pairing Code from the flip, without erasing anything here. It brings the encryption key along;
+// the page also gets the key by itself.
 async function openEncryptionPanel(redraw) {
   const buttons = [];
-  if (E2E.needsCode && E2E.needsCode()) buttons.push(["Use a code from the flip", async () => {
-    const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows.", "", "Pair with a code from the flip", { positive: "OK" });
+  buttons.push(["Use a code from the flip", async () => {
+    const code = await gmPrompt("On the flip phone: Settings > Flip Relay > Pairing Code. Type the 16 characters it shows.", "", "Pair again", { positive: "OK" });
     if (code == null || !code.trim()) return;
     if (E2E.takenOff()) { // pairs this page again: its messages and settings stay
       const room = await resolvePairing(code);
@@ -5617,12 +5617,12 @@ async function openEncryptionPanel(redraw) {
       return;
     }
     const err = await E2E.getKey(code);
-    if (err) gmNotice(err, "Encryption");
-    else tlToast("Getting the key from the flip phone. Keep the flip on and online.");
+    if (err) gmNotice(err, "Pair again");
+    else tlToast("Paired. The encryption key comes from the flip phone in a moment: keep it on and online.");
     if (redraw) redraw();
   }]);
-  buttons.push(["Check now", async () => { await E2E.refresh(); if (redraw) redraw(); gmNotice(E2E.status(), "Encryption"); }]);
-  await gmNotice(E2E.status(), "Encryption", buttons);
+  buttons.push(["Check now", async () => { await E2E.refresh(); if (redraw) redraw(); gmNotice(E2E.status(), "Pair again"); }]);
+  await gmNotice(E2E.status(), "Pair again", buttons);
 }
 function tlRowsFor(key) {
   const redraw = () => openSettingsSection(key);
@@ -5727,7 +5727,7 @@ function tlRowsFor(key) {
         tlRow({ icon: "phone", title: "Flip phone settings", sub: "The flip's Settings > Flip Relay list: select one and it opens on the flip", onclick: openFlipSettingsPanel }),
         tlRow({ icon: "phone", title: "Flip phone buttons", sub: "Which home-screen buttons open Message+, one switch each, and troubleshooting", onclick: openPhoneButtons }),
         tlRow({ icon: "voicemail", title: "Voicemail", sub: "Play, delete, check for new voicemail", onclick: openVoicemailPanel }),
-        tlRow({ icon: "lock", title: "Encryption", sub: E2E.status(), onclick: () => openEncryptionPanel(redraw) }),
+        tlRow({ icon: "lock", title: "Pair again", sub: E2E.line ? E2E.line() : E2E.status(), onclick: () => openEncryptionPanel(redraw) }),
       ];
     }
     case "help": return [
@@ -5783,7 +5783,7 @@ function openSettingsSection(key) {
     normal.appendChild(ah);
     const acct = document.createElement("div");
     acct.className = "tl-group";
-    acct.appendChild(tlRow({ icon: "logout", title: "Disconnect this page", sub: "You'll need the pairing code again to reconnect", danger: true, onclick: () => clickOld("disconnect-btn") }));
+    acct.appendChild(tlRow({ icon: "logout", title: "Disconnect this page", sub: "Erases the messages saved in this browser", danger: true, onclick: () => clickOld("disconnect-btn") }));
     normal.appendChild(acct);
     main.append(results, normal);
     q.oninput = () => {

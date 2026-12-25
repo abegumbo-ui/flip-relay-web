@@ -361,10 +361,16 @@
       const ask = st().askState || "";
       if (ask === NEW_FLIP) return "The flip phone was reset and has a new key. Use a new Pairing Code from the flip to get it (button below).";
       if (ask === "denied") return "The flip phone said no to this page. To read locked messages, use a new Pairing Code from the flip.";
-      if (ask === "held") return "Waiting for the OK on the flip phone (Settings > Flip Relay > Encryption > Waiting for your OK)";
+      if (ask === "held") return "Waiting for the OK on the flip phone (Settings > Flip Relay > A device is waiting for your OK)";
       return s.on ? "On. Getting the key from the flip phone... (the flip must be on and online)" : "Off. This page gets the key by itself.";
     }
     return s.on ? "On. Words, pictures and voice messages are locked, and this page has the key." : "Off. This page already has the key, so it is ready when encryption turns on.";
+  };
+  /** The line under Settings > Flip phone > Pair again: where encryption stands, and that pairing again is safe. */
+  E2E.line = () => {
+    if (!curRoom() || E2E.needsCode()) return E2E.status();
+    const s = state();
+    return (!s.ring ? "Getting the encryption key from the flip phone" : s.on ? "Encryption is on" : "Encryption is ready") + ". You can use a new Pairing Code any time: nothing here is erased";
   };
   /** The flip phone holds this page's request for its owner's OK, or said no: a Pairing Code from the flip also gives the key. */
   E2E.needsCode = () => { const s = state(); const ask = st().askState || ""; return E2E.takenOff() || ask === NEW_FLIP || (!s.ring && (ask === "held" || ask === "denied")); };
@@ -379,8 +385,8 @@
   }
   E2E.tellNoKey = () => refused(noKey());
   function noKey() {
-    if (E2E.takenOff()) return "Not sent: this page was taken off the flip phone's list. Pair it again in Settings > Flip phone > Encryption.";
-    return st().askState === NEW_FLIP ? "Not sent: the flip phone was reset and has a new key. Get it in Settings > Flip phone > Encryption > Use a code from the flip." : NO_KEY;
+    if (E2E.takenOff()) return "Not sent: this page was taken off the flip phone's list. Pair it again in Settings > Flip phone > Pair again.";
+    return st().askState === NEW_FLIP ? "Not sent: the flip phone was reset and has a new key. Use a new Pairing Code: Settings > Flip phone > Pair again." : NO_KEY;
   }
 
   // ---------- every request to the cloud: locked on the way out, opened on the way in

@@ -724,7 +724,7 @@ function e2eSay(s, one, allOn) {
   const since = " · last changed " + ago(s.at) + (s.build ? " · flip build " + s.build : "");
   if (s.mode !== want) return "The flip phone hasn't picked up the switch yet (it checks about every 6 minutes)" + since;
   if (s.on) return "On: messages go to the cloud locked" + since;
-  if (s.local === "off") return "Off: it was turned off on the flip phone itself (Settings > Flip Relay > Encryption)" + since;
+  if (s.local === "off") return "Off: it was turned off on the flip phone itself (Settings > Flip Relay, hold Pairing Code)" + since;
   if (want !== "on") return "Off" + since;
   return (s.wait ? "Off for now: it turns on by itself when " + s.wait : "Turning on within a few minutes") + since;
 }
