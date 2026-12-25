@@ -4,11 +4,11 @@
     "publishedAt": "2026-09-30T14:44:00Z"
   },
   "tablet": {
-    "sha": "c20151e4ea94e971bde3c8d1684e3fb51847597e",
-    "publishedAt": "2026-12-25T02:11:49Z",
-    "build": 748,
-    "notes": "• Safer sending: while encryption is on, the flip phone sends only what a device with the key asked it to send.\n• If this tablet is taken off the flip phone's list, it now says so and how to pair it again. Nothing saved on it is lost.\n• Small safety fixes in pairing, backups, voicemail files and updates.",
-    "apkSha256": "c089f19a890753b0ec8c15298364dba18a555723946375273784f8f7823337f1"
+    "sha": "0f812d1dab2ca2b0042c06fc817fa98825af231a",
+    "publishedAt": "2026-12-25T02:43:05Z",
+    "build": 750,
+    "notes": "• Signing in to voicemail with the flip phone's 6-digit PIN is safer: the PIN now works only on a tablet that has this room's encryption key.",
+    "apkSha256": "ece49fcdda27c80dbb16376437f4e4d5b61a8be56a95458e12e4ea3f8651ea60"
   },
   "tablet-regular": {
     "sha": "485df1c6475dfd0c79469b5437d6f2b9971812af",
