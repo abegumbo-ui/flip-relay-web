@@ -6730,8 +6730,8 @@ async function startVoiceRecordingNow() {
 // The voice-message player: play/pause, the sound wave with a dot (tap or drag to jump), the time under it, and on the message
 // that is playing a speed button: each tap goes 1x, 1.5x, 2x ... 5x, then 0.5x, then 1x. One speed for every chat (kept on this
 // browser), so the speed picked in one conversation is the speed of the next voice message anywhere.
-const VOICE_SPEEDS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 0.5];
-function voiceSpeed() { let v = 1; try { v = Number(localStorage.getItem("voiceSpeed")) || 1; } catch (e) { /* storage blocked */ } return VOICE_SPEEDS.includes(v) ? v : 1; }
+const VOICE_SPEEDS = [1, 1.5, 2, 2.5, 3, 0.5];
+function voiceSpeed() { let v = 1; try { v = Number(localStorage.getItem("voiceSpeed")) || 1; } catch (e) { /* storage blocked */ } if (v > 3) v = 3; /* picked when it still went up to 5x */ return VOICE_SPEEDS.includes(v) ? v : 1; }
 function nextVoiceSpeed() { const v = VOICE_SPEEDS[(VOICE_SPEEDS.indexOf(voiceSpeed()) + 1) % VOICE_SPEEDS.length]; try { localStorage.setItem("voiceSpeed", String(v)); } catch (e) { /* storage blocked */ } return v; }
 const voiceSpeedLabel = (v) => v + "\u00d7";
 function seededWave(key, n) {
